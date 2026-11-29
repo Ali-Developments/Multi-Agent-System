@@ -1,7 +1,9 @@
 import asyncio
 from core.registry import default_registry
-from core.orchestrator import onboard, submission_graph
-from services.event_service import claim_job, finish_job
+from core.orchestrator import onboard
+from services.event_service import claim_job, execute_event, WorkflowBusy
+from services.submission_service import process_submission
+from uuid import UUID
 
 
 async def main():
@@ -14,12 +16,17 @@ async def main():
         try:
             async with asyncio.timeout(600):
                 if event.kind == "onboarding":
-                    result = (await onboard(event.session_id, registry)).model_dump(mode="json")
+                    async def operation():
+                        return (await onboard(event.session_id, registry)).model_dump(mode="json")
+                    await execute_event(event.event_key, operation)
                 else:
-                    result = await submission_graph(registry).ainvoke(event.payload)
-            finish_job(event.id, result=result)
+                    await process_submission(UUID(event.payload["submission_id"]), registry)
+        except WorkflowBusy:
+            # The inline API owns the live lease and will persist the result.
+            continue
         except Exception:
-            finish_job(event.id, error="workflow_execution_failed")
+            # execute_event persisted retry state without marking developer failure.
+            continue
 
 
 if __name__ == "__main__":

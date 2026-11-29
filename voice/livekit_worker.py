@@ -1,14 +1,17 @@
-"""One operator-bound room per worker; reuses existing audio adapters unchanged."""
+"""Dynamic room-and-role routed LiveKit worker sharing a single persistent GPU VoiceTut worker."""
 import asyncio
-import os
 from dotenv import load_dotenv
 from livekit import agents
 from livekit.agents import Agent, AgentServer, AgentSession
 from livekit.plugins import silero
 from voice.voice_engine import VoiceEngine
 from voice_agent.telemetry import TurnTracker
-from voice_agent.config import (MIN_INTERRUPTION_DURATION, FALSE_INTERRUPTION_TIMEOUT,
-                                MIN_ENDPOINTING_DELAY, MAX_ENDPOINTING_DELAY)
+from voice_agent.config import (
+    MIN_INTERRUPTION_DURATION,
+    FALSE_INTERRUPTION_TIMEOUT,
+    MIN_ENDPOINTING_DELAY,
+    MAX_ENDPOINTING_DELAY,
+)
 
 load_dotenv()
 server = AgentServer()
@@ -29,30 +32,37 @@ class WorkplaceVoiceAgent(Agent):
 
 @server.rtc_session()
 async def entrypoint(ctx: agents.JobContext):
-    # Never accept arbitrary room metadata as backend identity or bearer token.
-    expected_room = "workplace-" + os.environ["VOICE_SESSION_ID"]
     await ctx.connect()
-    if ctx.room.name != expected_room:
-        raise PermissionError("Voice worker is bound to a different session")
-    engine = VoiceEngine.from_environment()
-    tracker = TurnTracker(expected_room)
+    engine = VoiceEngine.for_room(ctx.room.name)
+    tracker = TurnTracker(ctx.room.name)
     stt, tts = await asyncio.to_thread(engine.components, tracker)
-    session = AgentSession(vad=silero.VAD.load(), stt=stt, tts=tts,
-        allow_interruptions=True, min_interruption_duration=MIN_INTERRUPTION_DURATION,
-        false_interruption_timeout=FALSE_INTERRUPTION_TIMEOUT, resume_false_interruption=True,
-        min_endpointing_delay=MIN_ENDPOINTING_DELAY, max_endpointing_delay=MAX_ENDPOINTING_DELAY,
-        preemptive_generation=False)
+    session = AgentSession(
+        vad=silero.VAD.load(),
+        stt=stt,
+        tts=tts,
+        allow_interruptions=True,
+        min_interruption_duration=MIN_INTERRUPTION_DURATION,
+        false_interruption_timeout=FALSE_INTERRUPTION_TIMEOUT,
+        resume_false_interruption=True,
+        min_endpointing_delay=MIN_ENDPOINTING_DELAY,
+        max_endpointing_delay=MAX_ENDPOINTING_DELAY,
+        preemptive_generation=False,
+    )
 
     @session.on("user_state_changed")
     def user_state(event):
         if str(event.new_state) == "speaking":
             from uuid import uuid4
+
             tracker.start_turn(uuid4().hex)
             if engine.bridge.last_request_id:
-                asyncio.create_task(engine.bridge.delivery(engine.bridge.last_request_id, "interrupted"))
+                asyncio.create_task(
+                    engine.bridge.delivery(engine.bridge.last_request_id, "interrupted")
+                )
 
     async def shutdown():
         await asyncio.to_thread(engine.close)
+
     ctx.add_shutdown_callback(shutdown)
     await session.start(room=ctx.room, agent=WorkplaceVoiceAgent(engine))
 

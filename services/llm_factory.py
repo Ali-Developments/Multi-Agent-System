@@ -15,4 +15,7 @@ def build_llm():
         reasoning_effort="low" if "gpt-oss" in cfg.llm_model else None,
         timeout=60,
         max_retries=5,
+        # The shared Windows environment has an incompatible optional zstd
+        # decoder. Negotiate standard gzip rather than advertising that codec.
+        default_headers={"Accept-Encoding": "gzip, deflate"},
     )

@@ -24,3 +24,8 @@ graphify-out/20*/
 graphify-out/.graphify_*
 graphify-out/.cloud-cta-shown
 graphify-out/graph.html
+
+# Frontend generated files
+frontend/node_modules/
+frontend/dist/
+frontend/*.tsbuildinfo

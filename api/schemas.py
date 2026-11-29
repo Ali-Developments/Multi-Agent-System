@@ -32,3 +32,32 @@ class DeliveryInput(Contract):
 
 class VoiceInput(Contract):
     session_id: UUID
+    role: Literal["client", "pm", "senior", "qa"] = "senior"
+    conversation_id: UUID | None = None
+
+
+class VoiceRelayChatInput(Contract):
+    request_id: UUID = Field(default_factory=uuid4)
+    session_id: UUID
+    conversation_id: UUID
+    role: Literal["client", "pm", "senior", "qa"]
+    message: str = Field(min_length=1, max_length=16000)
+
+
+class VoiceRelayDeliveryInput(Contract):
+    session_id: UUID
+    status: Literal["interrupted", "playout_observed"]
+
+
+
+class RegisterUserInput(Contract):
+    name: str = Field(min_length=1, max_length=100)
+    github_login: str | None = Field(default=None, max_length=100)
+    preferences: dict = Field(default_factory=dict)
+
+
+class UpdateUserPreferencesInput(Contract):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    github_login: str | None = Field(default=None, max_length=100)
+    preferences: dict = Field(default_factory=dict)
+

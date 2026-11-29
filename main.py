@@ -2,16 +2,20 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 from datetime import timedelta
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 from fastapi import FastAPI, Depends, HTTPException, Request, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse
 from sqlalchemy import select, text
 from core.config import settings
 from core.contracts import AgentRequest, Role
 from core.registry import default_registry
+from core.orchestrator import onboard
 from database.connection import transaction
 from database.models import (
+    Company,
     Project,
     Scenario,
     Session,
@@ -34,19 +38,37 @@ from api.schemas import (
     TextSubmissionInput,
     DeliveryInput,
     VoiceInput,
+    VoiceRelayChatInput,
+    VoiceRelayDeliveryInput,
+    RegisterUserInput,
+    UpdateUserPreferencesInput,
 )
 from services.agent_services import owned_session
 from services.agent_service import AgentService
+from services.event_service import execute_event, WorkflowBusy
 from services.github_service import GitHub
 from services.submission_service import (
     create_text_submission,
     create_pdf_submission,
     get_submission,
     list_task_submissions,
+    process_submission,
     submit,
 )
 
-app = FastAPI(title="Virtual Software Workplace", version="0.2.0")
+app = FastAPI(title="Virtual Software Workplace", version="0.3.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 registry = default_registry()
 agent_service = AgentService(registry)
 
@@ -59,6 +81,11 @@ async def forbidden(request, exc):
 @app.exception_handler(ValueError)
 async def invalid(request, exc):
     return JSONResponse(status_code=400, content={"detail": str(exc) or "Request conflicts with current state or policy"})
+
+
+@app.exception_handler(WorkflowBusy)
+async def workflow_busy(request, exc):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 def serialize_submission(sub: Submission) -> dict:
@@ -97,9 +124,194 @@ def ready():
         raise HTTPException(503, "PostgreSQL unavailable")
 
 
+@app.post("/auth/register", status_code=201)
+def register_user(body: RegisterUserInput):
+    token = secrets.token_urlsafe(32)
+    with transaction() as db:
+        user = User(
+            name=body.name.strip(),
+            github_login=body.github_login.strip() if body.github_login else None,
+            token_hash=hashlib.sha256(token.encode()).hexdigest(),
+            preferences=body.preferences or {},
+        )
+        db.add(user)
+        db.flush()
+        return {
+            "id": user.id,
+            "name": user.name,
+            "github_login": user.github_login,
+            "preferences": user.preferences,
+            "token": token,
+        }
+
+
 @app.get("/users/me")
 def me(user=Depends(authenticated_user)):
-    return {"id": user.id, "name": user.name, "github_login": user.github_login}
+    with transaction() as db:
+        company = db.scalar(select(Company))
+        return {
+            "id": user.id,
+            "name": user.name,
+            "github_login": user.github_login,
+            "preferences": user.preferences or {},
+            "company": (
+                {"id": company.id, "name": company.name, "policies": company.policies}
+                if company
+                else None
+            ),
+        }
+
+
+@app.patch("/users/me")
+def update_me(body: UpdateUserPreferencesInput, user=Depends(authenticated_user)):
+    with transaction() as db:
+        db_user = db.get(User, user.id)
+        if body.name is not None:
+            db_user.name = body.name.strip()
+        if body.github_login is not None:
+            db_user.github_login = body.github_login.strip() or None
+        if body.preferences:
+            merged = dict(db_user.preferences or {})
+            merged.update(body.preferences)
+            db_user.preferences = merged
+        db.flush()
+        return {
+            "id": db_user.id,
+            "name": db_user.name,
+            "github_login": db_user.github_login,
+            "preferences": db_user.preferences or {},
+        }
+
+
+@app.get("/companies")
+def companies(user=Depends(authenticated_user)):
+    with transaction() as db:
+        return [
+            {"id": c.id, "name": c.name, "policies": c.policies}
+            for c in db.scalars(select(Company))
+        ]
+
+
+@app.get("/sessions")
+def list_sessions(user=Depends(authenticated_user)):
+    with transaction() as db:
+        rows = db.scalars(
+            select(Session).where(Session.user_id == user.id).order_by(Session.created_at.desc())
+        ).all()
+        result = []
+        for s in rows:
+            proj = db.get(Project, s.project_id)
+            scen = db.get(Scenario, s.scenario_id)
+            session_tasks = db.scalars(select(Task).where(Task.session_id == s.id)).all()
+            result.append(
+                {
+                    "id": s.id,
+                    "project_id": s.project_id,
+                    "project_name": proj.manifest.get("name") if proj else s.working_repository,
+                    "repository": proj.repository if proj else s.working_repository,
+                    "base_sha": proj.base_sha if proj else None,
+                    "scenario_id": s.scenario_id,
+                    "scenario_title": scen.title if scen else "Scenario",
+                    "status": s.status,
+                    "created_at": s.created_at,
+                    "task_count": len(session_tasks),
+                    "latest_task_status": session_tasks[0].status if session_tasks else "onboarding_pending",
+                }
+            )
+        return result
+
+
+@app.get("/sessions/{session_id}")
+def get_session_detail(session_id: UUID, user=Depends(authenticated_user)):
+    with transaction() as db:
+        s = owned_session(db, session_id, user.id)
+        proj = db.get(Project, s.project_id)
+        scen = db.get(Scenario, s.scenario_id)
+        company = db.get(Company, proj.company_id) if (proj and proj.company_id) else db.scalar(select(Company))
+        session_tasks = db.scalars(select(Task).where(Task.session_id == s.id)).all()
+        reqs = db.scalars(
+            select(Requirement).where(Requirement.session_id == s.id).order_by(Requirement.version.desc())
+        ).all()
+        return {
+            "id": s.id,
+            "user_id": s.user_id,
+            "project_id": s.project_id,
+            "scenario_id": s.scenario_id,
+            "working_repository": s.working_repository,
+            "status": s.status,
+            "created_at": s.created_at,
+            "company": {"id": company.id, "name": company.name, "policies": company.policies} if company else None,
+            "project": {"id": proj.id, **proj.manifest} if proj else None,
+            "scenario": {"id": scen.id, "title": scen.title, "status": scen.status, "context": scen.public_context} if scen else None,
+            "requirements": [{"id": r.id, "version": r.version, "content": r.content} for r in reqs],
+            "tasks": [
+                {
+                    "id": t.id,
+                    "title": t.title,
+                    "priority": t.priority,
+                    "status": t.status,
+                    "revision_count": t.revision_count,
+                    "latest_submission_id": t.latest_submission_id,
+                }
+                for t in session_tasks
+            ],
+        }
+
+
+@app.post("/sessions/{session_id}/onboard")
+async def run_session_onboarding(session_id: UUID, user=Depends(authenticated_user)):
+    with transaction() as db:
+        owned_session(db, session_id, user.id)
+        existing_task = db.scalar(select(Task).where(Task.session_id == session_id))
+        if existing_task:
+            return {
+                "session_id": session_id,
+                "status": "already_onboarded",
+                "task_id": existing_task.id,
+                "task_title": existing_task.title,
+            }
+    async def run_onboarding():
+        return (await onboard(session_id, registry)).model_dump(mode="json")
+
+    pm_result = await execute_event(f"onboarding:{session_id}", run_onboarding)
+    with transaction() as db:
+        created_task = db.scalar(select(Task).where(Task.session_id == session_id))
+        return {
+            "session_id": session_id,
+            "status": "onboarded",
+            "task_id": created_task.id if created_task else None,
+            "task_title": created_task.title if created_task else None,
+            "pm_reply": pm_result.get("reply"),
+        }
+
+
+@app.get("/sessions/{session_id}/messages")
+def session_messages(
+    session_id: UUID,
+    role: Role | None = None,
+    user=Depends(authenticated_user),
+):
+    with transaction() as db:
+        owned_session(db, session_id, user.id)
+        stmt = select(Message).where(Message.session_id == session_id)
+        if role:
+            stmt = stmt.where(Message.agent_role == role)
+        rows = db.scalars(stmt.order_by(Message.created_at.asc())).all()
+        return [
+            {
+                "id": m.id,
+                "session_id": m.session_id,
+                "request_id": m.request_id,
+                "conversation_id": m.conversation_id,
+                "agent_role": m.agent_role,
+                "sender": m.sender,
+                "channel": m.channel,
+                "content": m.content,
+                "delivery_status": m.delivery_status,
+                "created_at": m.created_at,
+            }
+            for m in rows
+        ]
 
 
 @app.get("/projects")
@@ -303,6 +515,63 @@ def submission_detail(submission_id: UUID, user=Depends(authenticated_user)):
     return serialize_submission(sub)
 
 
+@app.post("/submissions/{submission_id}/process")
+async def run_submission_processing(submission_id: UUID, user=Depends(authenticated_user)):
+    sub = get_submission(user, submission_id)
+    outcome = await process_submission(sub.id, registry)
+    with transaction() as db:
+        updated_sub = db.get(Submission, sub.id)
+        updated_task = db.get(Task, sub.task_id)
+        return {
+            "submission_id": sub.id,
+            "submission_status": updated_sub.status if updated_sub else sub.status,
+            "task_status": updated_task.status if updated_task else None,
+            "workflow_outcome": outcome,
+        }
+
+
+@app.get("/users/me/evaluations")
+def user_evaluations(user=Depends(authenticated_user)):
+    with transaction() as db:
+        user_sessions = db.scalars(select(Session).where(Session.user_id == user.id)).all()
+        session_map = {s.id: s for s in user_sessions}
+        if not session_map:
+            return []
+        user_tasks = db.scalars(
+            select(Task).where(Task.session_id.in_(list(session_map.keys())))
+        ).all()
+        task_map = {t.id: t for t in user_tasks}
+        if not task_map:
+            return []
+        evals = db.scalars(
+            select(Evaluation)
+            .where(Evaluation.task_id.in_(list(task_map.keys())))
+            .order_by(Evaluation.created_at.desc())
+        ).all()
+        results = []
+        for ev in evals:
+            t = task_map.get(ev.task_id)
+            s = session_map.get(t.session_id) if t else None
+            scen = db.get(Scenario, s.scenario_id) if s else None
+            sub = db.get(Submission, ev.submission_id)
+            results.append(
+                {
+                    "id": ev.id,
+                    "task_id": ev.task_id,
+                    "task_title": t.title if t else "Task",
+                    "task_status": t.status if t else "unknown",
+                    "session_id": s.id if s else None,
+                    "scenario_title": scen.title if scen else "Scenario",
+                    "submission_id": ev.submission_id,
+                    "submission_type": sub.submission_type if sub else "TEXT",
+                    "attempt_number": sub.attempt_number if sub else 1,
+                    "created_at": ev.created_at,
+                    "assessment": ev.assessment,
+                }
+            )
+        return results
+
+
 @app.get("/tasks/{task_id}/submissions")
 def task_submissions(task_id: UUID, user=Depends(authenticated_user)):
     rows = list_task_submissions(user, task_id)
@@ -448,6 +717,16 @@ def recommendations(user=Depends(authenticated_user)):
         }
 
 
+def _verify_voice_worker_hmac(authorization: str) -> None:
+    secret = os.getenv("LIVEKIT_API_SECRET", "")
+    if not secret or not authorization.startswith("VoiceWorker "):
+        raise HTTPException(401, "Valid VoiceWorker signature required")
+    provided = authorization[len("VoiceWorker ") :].strip()
+    expected = hmac.new(secret.encode(), b"workplace-voice-worker-v1", hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(provided, expected):
+        raise HTTPException(401, "Invalid VoiceWorker signature")
+
+
 @app.post("/voice/token")
 def voice_token(body: VoiceInput, user=Depends(authenticated_user)):
     with transaction() as db:
@@ -461,10 +740,23 @@ def voice_token(body: VoiceInput, user=Depends(authenticated_user)):
     )
     if not all((key, secret, url)):
         raise HTTPException(503, "LiveKit is not configured")
-    room = f"workplace-{session.id}"
+    conversation_id = body.conversation_id or uuid5(
+        UUID("6ba7b810-9dad-11d1-80b4-00c04fd430c8"), f"voice:{session.id}:{body.role}"
+    )
+    room = f"workplace-{session.id}-{body.role}"
+    participant_meta = json.dumps(
+        {
+            "session_id": str(session.id),
+            "role": body.role,
+            "conversation_id": str(conversation_id),
+            "user_id": str(user.id),
+        }
+    )
     token = (
         livekit_api.AccessToken(key, secret)
         .with_identity(str(user.id))
+        .with_name(user.name)
+        .with_metadata(participant_meta)
         .with_ttl(timedelta(minutes=10))
         .with_grants(livekit_api.VideoGrants(room_join=True, room=room))
         .to_jwt()
@@ -473,5 +765,60 @@ def voice_token(body: VoiceInput, user=Depends(authenticated_user)):
         "token": token,
         "url": url,
         "room": room,
-        "role_selection": "operator-bound worker configuration",
+        "role": body.role,
+        "conversation_id": str(conversation_id),
+        "role_selection": f"dynamic_room_routing:{body.role}",
     }
+
+
+@app.post("/voice/internal/stream")
+async def voice_internal_stream(body: VoiceRelayChatInput, request: Request):
+    _verify_voice_worker_hmac(request.headers.get("authorization", ""))
+    with transaction() as db:
+        session = db.get(Session, body.session_id)
+        if not session:
+            raise HTTPException(404, "Session not found")
+        primary_task = db.scalar(select(Task).where(Task.session_id == session.id))
+        req = AgentRequest(
+            request_id=body.request_id,
+            session_id=session.id,
+            user_id=session.user_id,
+            target_agent=body.role,
+            project_id=session.project_id,
+            scenario_id=session.scenario_id,
+            task_id=primary_task.id if primary_task else None,
+            conversation_id=body.conversation_id,
+            channel="voice",
+            event_type="user_message",
+            message=body.message,
+            correlation_id=body.request_id,
+        )
+
+    async def generate():
+        async for event in agent_service.stream(req):
+            yield "data: " + event.model_dump_json() + "\n\n"
+
+    return StreamingResponse(
+        generate(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+    )
+
+
+@app.post("/voice/internal/delivery/{request_id}")
+def voice_internal_delivery(
+    request_id: UUID, body: VoiceRelayDeliveryInput, request: Request
+):
+    _verify_voice_worker_hmac(request.headers.get("authorization", ""))
+    with transaction() as db:
+        message = db.scalar(
+            select(Message).where(
+                Message.request_id == request_id,
+                Message.session_id == body.session_id,
+                Message.sender == "assistant",
+            )
+        )
+        if not message:
+            raise HTTPException(404)
+        if message.channel != "voice":
+            raise HTTPException(409)
+        message.delivery_status = body.status
+    return {"status": body.status}

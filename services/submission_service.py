@@ -330,9 +330,13 @@ def create_revision(
 async def process_submission(submission_id: UUID, registry=None) -> dict:
     from core.registry import default_registry
     from core.orchestrator import submission_graph
+    from services.event_service import execute_event
 
     reg = registry or default_registry()
-    return await submission_graph(reg).ainvoke({"submission_id": str(submission_id)})
+    return await execute_event(
+        f"submission:{submission_id}",
+        lambda: submission_graph(reg).ainvoke({"submission_id": str(submission_id)}),
+    )
 
 
 async def submit(user, task_id: UUID, pr_number: int) -> Submission:

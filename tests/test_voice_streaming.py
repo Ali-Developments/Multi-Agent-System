@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 from voice.conversation_bridge import ConversationBridge
-from voice.voice_engine import VoiceEngine
+from voice.voice_engine import VoiceEngine, parse_workplace_room
 from voice.profiles import PROFILES
 
 
@@ -14,6 +14,29 @@ def test_approved_voice_profiles_preserved():
         assert profile["num_step"] == 32, f"Role {role} inference steps changed"
         assert profile["guidance_scale"] == 2.0, f"Role {role} guidance scale changed"
         assert profile["model"] == "masterofaudio2077/voicetut-egyptian-tashkeel"
+
+
+def test_dynamic_workplace_room_parsing_and_isolation(monkeypatch):
+    sid = "377fea31-f16a-411a-aeca-f6fb2948fd22"
+    for role in ("client", "pm", "senior", "qa"):
+        parsed_sid, parsed_role, conv_id = parse_workplace_room(f"workplace-{sid}-{role}")
+        assert parsed_sid == sid
+        assert parsed_role == role
+        assert len(conv_id) == 36
+    # Legacy room without role suffix defaults to default_role
+    parsed_sid, parsed_role, _ = parse_workplace_room(f"workplace-{sid}", default_role="senior")
+    assert parsed_sid == sid
+    assert parsed_role == "senior"
+    with pytest.raises(PermissionError):
+        parse_workplace_room("untrusted-room-name")
+
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "test-secret")
+    monkeypatch.delenv("VOICE_SESSION_ID", raising=False)
+    eng = VoiceEngine.for_room(f"workplace-{sid}-pm")
+    assert eng.bridge.role == "pm"
+    assert eng.bridge.session_id == sid
+    assert eng.bridge.auth_scheme == "VoiceWorker"
+
 
 
 def test_conversation_bridge_rejects_invalid_role():
