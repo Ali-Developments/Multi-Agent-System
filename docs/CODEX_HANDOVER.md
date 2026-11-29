@@ -90,17 +90,20 @@ Use `graphify explain "<symbol>"` or `graphify path "<A>" "<B>"` to inspect depe
 
 ### Verified & Working
 - PostgreSQL 17 container (`127.0.0.1:55432`) and Alembic migrations `0001` & `0002`.
-- All 38 `pytest` unit, security, voice streaming, and live PostgreSQL integration tests (`$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -v`).
-- Ruff static analysis (`python -m ruff check core services agents database api sandbox scripts voice tests main.py`).
-- All 4 real LLM role agents (`client`, `pm`, `senior`, `qa`) with tool loops and JSON schema validation.
+- All **40 `pytest` unit, security, workflow concurrency lock, dynamic voice routing, and live PostgreSQL integration tests** (`$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -v`).
+- Ruff static analysis (`python -m ruff check core services agents database api sandbox scripts voice tests main.py` $\rightarrow$ `0` errors).
+- All 4 real LLM role agents (`client`, `pm`, `senior`, `qa`) with tool loops, gzip/deflate Groq transport fix (`services/llm_factory.py`), and JSON schema validation.
+- PostgreSQL transaction advisory lock (`pg_try_advisory_xact_lock` in `services/event_service.py::execute_event` & `tests/test_workflow_lock.py`) preventing concurrent duplicate execution between inline API routes and `scripts/worker.py`.
 - Direct text and PyMuPDF PDF submissions, page-level extraction metadata, attempt locking, revision loop, deterministic task completion gate, rubric evaluation, and skill profile updates.
-- Senior Agent SSE voice streaming and local GPU VoiceTut 24 kHz audio synthesis.
-- Local Graphify CLI and MCP stdio server (`graphify-out/graph.json`).
+- **Dynamic Four-Role LiveKit Voice Routing (`client`, `pm`, `senior`, `qa`)**: `POST /voice/token` issues role-scoped LiveKit room tokens (`workplace-<session_id>-<role>`), `VoiceEngine.for_room(room_name)` dynamically routes each room to the requested AI coworker while sharing a single persistent GPU `VoiceTutWorkerClient` instance (`_SHARED_TTS_WORKER`), and HMAC-authenticated worker relay endpoints (`POST /voice/internal/stream`, `POST /voice/internal/delivery/{request_id}`) allow a single multi-session worker to stream any authorized session/role.
+- **Production React 19 + TypeScript + Vite 6 + Tailwind v4 Frontend (`frontend/`)**:
+  - Verified production build (`npm run build` in `3.75s`, clean `manualChunks` splitting for `livekit`, `recharts`, and `markdown`).
+  - Verified full end-to-end browser workflow in headless Chrome via `scripts/verify_frontend.py` on session `377fea31-f16a-411a-aeca-f6fb2948fd22` / task `cc7d2133-7fca-4cf9-b8bb-1c4ea23607e7`: onboarding (`onboarding-*.png`), catalog selection (`catalog-1440.png`), SSE streaming chat with PM & Senior (`chat-Project-Manager.png`, `chat-Senior-Engineer.png`), Attempt 1 Text submission rejection (`2dd5871e-e84b-4052-a41b-17757dd29f4c`, `35.3%`, `text-review.png`), Attempt 2 2-page PDF submission approval (`39a19bda-b84e-4222-8c03-893df9ad23fb`, `92.0%`, `task.status = completed`, `pdf-review.png`), live LiveKit Cloud room connection (`workplace-377fea31-f16a-411a-aeca-f6fb2948fd22-senior`, `1 remote participant connected`, `voice-connected.png`), and 20 responsive screenshots across `1920x1080`, `1440x900`, `768x1024`, and `390x844` with zero horizontal overflow, zero console errors, and zero failed API responses.
+- Local Graphify CLI and MCP stdio server (`graphify-out/graph.json`: **169 files · 1,929 nodes · 4,336 edges · 125 communities** including frontend TypeScript/React components and installed skills).
 
 ### Unverified / Pending External Action
-- **Physical Human Microphone Capture & LiveKit Room Playout**: Requires a human operator speaking into a microphone in a LiveKit client connected to `workplace-<SESSION_ID>`.
+- **Physical Human Microphone Capture & Subjective LiveKit Speaker Playout**: WebRTC room join (`Connected`, `1 remote participant connected`) and GPU WAV synthesis (`RTF = 0.228`) are verified automatically, but physical human microphone speech and subjective speaker listening require a human operator.
 - **Visual Diagram OCR in PDFs**: Image-only pages in PDFs are detected by PyMuPDF and flagged as `image_only_unverified` (`partial_extraction` or `insufficient_extraction`); no vision OCR model is called on embedded PDF images yet.
-- **Standalone Frontend UI**: Owned by the full-stack teammate; Swagger UI (`http://127.0.0.1:8000/docs`) and `scripts/cli.py` provide interactive testing.
 
 ---
 
@@ -155,3 +158,12 @@ When connected to Graphify Cloud MCP (`https://api.graphify.com/mcp`) for `Ali-D
 10. **`current_status_and_next_tasks`** (`docs/IMPLEMENTATION_STATUS.md`, `docs/CODEX_HANDOVER.md`):
     > Verified: 38/38 pytest tests (`RUN_DATABASE_TESTS=1`), 0 Ruff errors, live 4-agent LLM workflow with text rejection -> PDF revision approval -> rubric evaluation (`aggregate=94.2`) -> 6 `SkillProfile` updates, Senior voice GPU synthesis (`RTF=0.228`), and local Graphify graph (82 files, 516 nodes, 1,570 edges, 34 communities). Unverified/Next: physical human microphone & LiveKit room listening check, requirement-change approval endpoint (`requirement_change_approved`), scenarios for Microblog/FastAPI Template, and frontend UI integration.
 
+## 9. Phase 5 Frontend Finalization & Dynamic 4-Role Voice Routing Milestone (2026-11-29)
+
+- **Preserved & Completed Codex Frontend Implementation**:
+  - Completed the interrupted browser E2E verification on session `377fea31-f16a-411a-aeca-f6fb2948fd22` / task `cc7d2133-7fca-4cf9-b8bb-1c4ea23607e7`:
+    - Attempt 1 (`TEXT`, `2dd5871e-e84b-4052-a41b-17757dd29f4c`) -> `qa = failed`, `senior = changes_requested`, `task.status = changes_requested`, `Evaluation` `f076e3dd-481b-4ef7-a7a0-06dc4d549637` (`aggregate = 35.3%`).
+    - Attempt 2 (`PDF`, `39a19bda-b84e-4222-8c03-893df9ad23fb`, 2 pages parsed via PyMuPDF) -> `qa = passed` (`TestRun` `0b02c908-6858-4388-b6d9-ec4ae5b16cb6`), `senior = approved` (`Review` `a9492d0d-e3f2-4475-8866-1795815bafa7`), `task.status = completed`, `Evaluation` `38da1d1b-2174-417e-944c-6e17d9e5573f` (`aggregate = 92.0%`, `critical_gate_passed = true`), and 6 `SkillProfile` rows updated.
+  - Implemented dynamic 4-coworker LiveKit room routing (`workplace-<session_id>-<role>`) across `api/schemas.py`, `main.py`, `voice/conversation_bridge.py`, `voice/voice_engine.py`, `voice/livekit_worker.py`, and `frontend/src/components/voice/VoicePage.tsx`, verified live against `wss://<livekit-project>.livekit.cloud` (`voice-connected.png`, `1 remote participant connected`).
+  - Added Recharts `BarChart` telemetry in `PerformancePage.tsx`, progress bar visualizations in `Assessment.tsx`, `manualChunks` in `frontend/vite.config.ts`, and fixed `768px` tablet grid/header responsiveness (`0` overflow across `1920`, `1440`, `768`, `390`).
+  - Created `docs/FRONTEND_ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, `docs/FRONTEND_INTEGRATION.md`, `docs/UI_UX_AUDIT.md`, and `docs/SKILLS_USAGE.md`.

@@ -126,3 +126,24 @@ graphify update .
 4. **Additional Scenario Authoring**:
    - Author and validate scenarios for `miguelgrinberg/microblog` and `fastapi/full-stack-fastapi-template` (already imported in PostgreSQL `projects`).
 
+
+
+## 7. Phase 5 Frontend Finalization & Dynamic 4-Role Voice Routing Checkpoint (2026-11-29)
+
+- **Frontend Production Build & Code Splitting (`frontend/`)**:
+  - Preserved all Codex and Antigravity frontend components (`WorkspaceShell`, `OnboardingPage`, `ProfilePage`, `ProjectCatalogPage`, `TaskWorkspace`, `ChatPage`, `Markdown`, `VoicePage`, `PerformancePage`, `Assessment`).
+  - Configured Rollup `manualChunks` (`livekit`, `recharts`, `markdown`) in `frontend/vite.config.ts` so `npm run build` succeeds in `3.75s` with `0` chunk warnings.
+- **Dynamic Four-Role LiveKit Voice Routing (`client`, `pm`, `senior`, `qa`)**:
+  - `POST /voice/token` (`main.py`, `api/schemas.py`) accepts `role: Literal["client", "pm", "senior", "qa"] = "senior"` and issues a room token for `workplace-<session_id>-<role>` with deterministic `conversation_id`.
+  - `VoiceEngine.for_room(room_name)` (`voice/voice_engine.py`, `voice/livekit_worker.py`) parses the target role from the room name and shares a single persistent GPU `VoiceTutWorkerClient` instance (`_SHARED_TTS_WORKER`) across all 4 roles.
+  - Added HMAC-authenticated worker relay endpoints `POST /voice/internal/stream` and `POST /voice/internal/delivery/{request_id}` (`ConversationBridge.for_worker_secret()`), eliminating the need to restart the voice worker with a static per-session `VOICE_ROLE` or `VOICE_USER_TOKEN`.
+- **End-to-End Live Browser Verification (`scripts/verify_frontend.py` & `artifacts/frontend/`)**:
+  - Session `377fea31-f16a-411a-aeca-f6fb2948fd22`, Task `cc7d2133-7fca-4cf9-b8bb-1c4ea23607e7` (*Add a non-destructive default update operation*):
+    - Attempt 1 (`TEXT`, `2dd5871e-e84b-4052-a41b-17757dd29f4c`) -> `qa = failed`, `senior = changes_requested`, `task.status = changes_requested`, `Evaluation` `35.3%` (`text-review.png`).
+    - Attempt 2 (`PDF`, `39a19bda-b84e-4222-8c03-893df9ad23fb`, 2 pages parsed via PyMuPDF) -> `qa = passed`, `senior = approved`, `task.status = completed`, `Evaluation` `38da1d1b-2174-417e-944c-6e17d9e5573f` (`92.0%`, `critical_gate_passed = true`), 6 `SkillProfile` rows updated (`pdf-review.png`, `performance-1440.png`).
+    - LiveKit Voice Room (`--phase voice`): Connected to `workplace-377fea31-f16a-411a-aeca-f6fb2948fd22-senior` on `wss://<livekit-project>.livekit.cloud` (`1 remote participant connected`, `Mode: dynamic_room_routing:senior`, `voice-connected.png`).
+    - Responsive Multi-Viewport Audit (`--phase screens`): All 20 screenshots across `1920x1080`, `1440x900`, `768x1024`, and `390x844` passed with `0` horizontal overflow, `0` console errors, and `0` API errors.
+- **Automated Tests, Linter & Graphify Refresh**:
+  - `pytest` (`RUN_DATABASE_TESTS=1`): **40 passed, 0 failed, 0 skipped**.
+  - `ruff`: **All checks passed (0 errors)**.
+  - Local Graphify (`graphify update .`): **169 files · 1,929 nodes · 4,336 edges · 125 communities** (`graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md`).

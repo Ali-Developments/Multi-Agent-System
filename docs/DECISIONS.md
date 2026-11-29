@@ -66,3 +66,12 @@ This document records the authoritative architectural decisions for the **Agenti
   - Maintain an AST-extracted knowledge graph in `graphify-out/graph.json` (`graphify update .` after code edits) and shared Markdown memory in `AGENTS.md`, `docs/HANDOVER.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/DECISIONS.md`, and `docs/CHANGELOG.md`.
 - **Consequences**: Agents navigate symbol dependencies in 1–2 graph queries instead of re-scanning 82+ files, and handovers survive session interruptions without context loss.
 
+## ADR-007: PostgreSQL Advisory Lock Workflow Guard & Dynamic Four-Role LiveKit Room Routing
+- **Status**: Accepted & Implemented (2026-11-29)
+- **Context**:
+  1. Both inline frontend-triggered endpoints (`POST /sessions/{id}/onboard`, `POST /submissions/{id}/process`) and the background event worker (`scripts/worker.py`) execute pending `Event` records, risking concurrent duplicate execution.
+  2. The Voice Meeting Room UI needs to let learners speak with any of the four AI coworkers (`client`, `pm`, `senior`, `qa`) dynamically without loading four duplicate GPU TTS models into VRAM or restarting the LiveKit worker per role.
+- **Decision**:
+  1. Acquire a transaction-level PostgreSQL advisory lock (`pg_try_advisory_xact_lock(:key)` in `services/event_service.py::execute_event`) hashed from `event_key` before claiming any `Event` row.
+  2. Route LiveKit voice rooms by `workplace-<session_uuid>-<role>` (`POST /voice/token` with `role: Literal["client", "pm", "senior", "qa"]`), parse the room name in `VoiceEngine.for_room(room_name)` (`voice/voice_engine.py`), share a single process-wide `_SHARED_TTS_WORKER` GPU singleton across all roles, and authenticate internal worker-to-API SSE calls using HMAC-SHA256 (`LIVEKIT_API_SECRET`) via `POST /voice/internal/stream` and `POST /voice/internal/delivery/{request_id}`.
+- **Consequences**: Zero duplicate workflow runs under concurrent API/worker polling, and instant browser switching across all four Arabic-speaking AI coworkers over a single persistent RTX 4060 VoiceTut worker.

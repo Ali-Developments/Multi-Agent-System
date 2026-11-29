@@ -1,192 +1,288 @@
-# Virtual Software Workplace Simulator
+# Virtual Software Workplace Simulator — Nile Software Systems
 
-An **Agentic AI Virtual Software Workplace Simulator** built for the **AI Summit 2026 Hackathon**. A human software developer joins a simulated software company (**Nile Software Systems**) staffed by four collaborating AI coworkers—**Client**, **Project Manager (PM)**, **Senior Software Engineer**, and **QA Engineer**—to practice real-world software engineering on authentic open-source codebases.
+**An Agentic AI Virtual Software Workplace Simulator where junior developers collaborate with four specialized AI coworkers in text and Egyptian Arabic voice on real open-source GitHub codebases.**
 
-> **For OpenAI Codex, Google Antigravity & AI Coding Agents**: Start by reading **[`AGENTS.md`](AGENTS.md)**, **[`docs/CODEX_HANDOVER.md`](docs/CODEX_HANDOVER.md)**, and **[`docs/HANDOVER.md`](docs/HANDOVER.md)**, and use **Graphify** (`graphify-out/graph.json` or Graphify MCP) for dependency navigation instead of scanning the full repository.
+![React 19](https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=000000)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=ffffff)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=ffffff)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?style=flat-square&logo=fastapi&logoColor=ffffff)
+![LangGraph](https://img.shields.io/badge/LangGraph-1.1+-1C3C3C?style=flat-square)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql&logoColor=ffffff)
+![LiveKit](https://img.shields.io/badge/LiveKit-WebRTC-000000?style=flat-square)
+![VoiceTut](https://img.shields.io/badge/VoiceTut-Egyptian_Arabic_TTS-22C55E?style=flat-square)
+
+<p align="center">
+  <img src="docs/screenshots/task-details.png" alt="Nile Software Systems — Virtual Engineering Workspace" width="100%" />
+</p>
+
+[Overview](#1-project-overview) • [Features](#2-main-features) • [Architecture](#3-system-architecture) • [Workflow](#4-multi-agent-workflow) • [Voice Engine](#5-egyptian-arabic-voice-architecture) • [Tech Stack](#6-technology-stack) • [Quick Start](#8-installation-and-quick-start) • [Screenshots](#10-application-screenshots) • [Test Results](#11-verified-test-results)
+
+> **For AI Coding Agents (Codex, Antigravity)**: Read [`AGENTS.md`](AGENTS.md), [`docs/CODEX_HANDOVER.md`](docs/CODEX_HANDOVER.md), and [`docs/HANDOVER.md`](docs/HANDOVER.md) first, and navigate code dependencies via **Graphify** ([`graphify-out/graph.json`](graphify-out/graph.json)).
 
 ---
 
-## 1. Problem Statement & Product Vision
+## 1. Project Overview
 
-### Problem Statement
-Junior software developers often struggle to bridge the gap between isolated coding tutorials and real engineering teams. Traditional coding platforms test isolated algorithms with synthetic autograders, while autonomous AI coding assistants write the code *for* the learner rather than building their engineering judgment.
+### The Problem
+Junior developers struggle to bridge isolated coding exercises and real engineering teams. Traditional coding platforms test synthetic algorithms in isolation, while autonomous coding assistants write the code *for* the learner instead of developing architectural judgment, requirements analysis, and debugging discipline.
 
-### Product Vision
-The **Virtual Software Workplace Simulator** places the human developer inside a realistic multi-agent software company where:
-1. The **human developer remains responsible** for designing, writing, testing, and explaining the engineering solution.
-2. **Four specialized AI coworkers** collaborate through shared PostgreSQL state, structured LangGraph workflows, typed Pydantic contracts, and role-scoped tools—never acting as four disconnected chatbots or solving the task for the learner.
-3. **Real open-source GitHub repositories** provide authentic codebases, commit provenance, and technical constraints.
-4. **Direct Text and PDF Task Submissions** (parsed with **PyMuPDF**) allow developers to submit code, technical explanations, and unit test suites directly for multi-agent QA and Senior Engineer review.
-5. An independent **Egyptian Arabic Voice Engine** (**VoiceTut Egyptian Tashkeel** + **LiveKit Agents** + **Groq Whisper STT**) lets developers speak naturally in Egyptian Arabic (Masri) with their AI coworkers using the exact same agent brains and conversation memory as text chat.
+### The Virtual Software Company Solution
+Built for the **AI Summit 2026 Hackathon**, the **Virtual Software Workplace Simulator** places a human developer inside **Nile Software Systems**—a simulated software engineering company staffed by four cooperating AI coworkers:
+
+| AI Coworker | Role & Persona | Primary Responsibility | Strict Boundary |
+| :--- | :--- | :--- | :--- |
+| **Mohamed Mahmoud** (`client`) | Product Stakeholder & Client Representative | Clarifies business objectives, domain constraints, and acceptance expectations | Isolated from source code, submissions, and private tests |
+| **Salma** (`pm`) | Engineering Project Manager | Converts requirements into tracked `Task` records, synthesizes reviews, and communicates decisions | Cannot alter QA/Senior verdicts or bypass completion gates |
+| **Ali** (`senior`) | Principal / Senior Software Engineer | Mentors with repository-aware progressive hints (`tinydb/operations.py`) and performs technical code reviews | Never writes the complete assignment solution for the learner |
+| **Ziad** (`qa`) | Lead QA & Verification Engineer | Audits submissions against every acceptance criterion using typed evidence (`static_analysis`, `document_evidence`, `executed_test`) | Never fabricates runtime test execution without actual sandbox execution |
+
+### Why This Is an Agentic AI System (Not Four Disconnected Chatbots)
+1. **Shared Durable State**: All four coworkers read and write to a single **PostgreSQL 17** state machine (`Session`, `Requirement`, `Task`, `Submission`, `TestRun`, `Review`, `Evaluation`, `SkillProfile`, `Event`) guarded by transaction advisory locks (`pg_try_advisory_xact_lock`).
+2. **LangGraph Orchestration**: Multi-agent handoffs (`onboard` and `submission_graph`) execute deterministic state transitions, enforce `core/policies.completion_allowed()`, and strip unverified evidence citations.
+3. **Educational Feedback & Revision Loop**: Incomplete solutions trigger `Changes Requested` with criterion-by-criterion findings; revised Text or PDF submissions re-enter the pipeline and update the learner's persistent 6-category skill profile.
+4. **Unified Egyptian Arabic Voice & Text Brains**: Voice meetings connect directly to the exact same role agents and PostgreSQL conversation history—using **Groq Whisper STT** and **VoiceTut Egyptian Tashkeel** TTS.
 
 ---
 
-## 2. System Architecture & End-to-End Workflow
+## 2. Main Features
+
+- **Developer Onboarding & Token Recovery**: Register in one step (`POST /users`) or sign in with an existing Bearer token (`GET /me`).
+- **Real GitHub Project Catalog**: Browse MIT-licensed repositories (`msiemens/tinydb`, `miguelgrinberg/microblog`, `fastapi/full-stack-fastapi-template`) anchored to pinned commit SHAs and validated training scenarios.
+- **Task Workspace & 5-Stage Review Pipeline**: Inspect business requirements and acceptance criteria alongside a live 5-stage verification pipeline (`Received` → `QA assessment` → `Senior review` → `PM decision` → `Evaluation`).
+- **Streaming Coworker Channels (SSE + Markdown)**: Real-time Server-Sent Events chat with syntax-highlighted code blocks, `AbortController` cancellation, and server-verified Evidence UUIDs.
+- **Direct Text & PyMuPDF PDF Submissions**: Submit solutions directly via rich text (`POST /tasks/{id}/submissions/text`) or multipart PDF upload (`POST /tasks/{id}/submissions/pdf` up to 10 MB / 100 pages, extracted page-by-page with **PyMuPDF**).
+- **Dynamic 4-Role Egyptian Arabic Voice Meetings**: Switch between Client, PM, Senior, and QA voice rooms (`workplace-<session_id>-<role>`) over LiveKit WebRTC backed by a single shared GPU VoiceTut worker.
+- **Developer Performance & Skill Profiles**: Track 6 weighted rubric dimensions (`functional_correctness`, `code_quality`, `testing`, `problem_solving`, `communication`, `workflow_discipline`) with Recharts telemetry and rule-based scenario recommendations.
+- **Responsive Dark Engineering UI**: Verified with `0` horizontal overflow across `1920x1080`, `1440x900`, `768x1024`, and `390x844`.
+
+---
+
+## 3. System Architecture
 
 ```mermaid
 flowchart TB
-    subgraph Interfaces["Developer Interfaces"]
-        UI["FastAPI REST / Swagger UI / CLI"]
-        Voice["Independent Egyptian Arabic Voice Engine\n(LiveKit + Whisper STT + VoiceTut CUDA Worker)"]
+    subgraph ClientUI["Frontend (React 19 + TypeScript + Vite 6 + Tailwind v4)"]
+        WebApp["Workspace, Catalog, SSE Chat, Performance (Recharts)"]
+        WebRTC["LiveKit WebRTC Client (4-Role Voice Room)"]
     end
 
-    subgraph Core["FastAPI & LangGraph Orchestration (main.py, core/)"]
-        Auth["SHA-256 Bearer Auth & Session Ownership (api/auth.py)"]
-        AgentSvc["AgentService Idempotency & History (services/agent_service.py)"]
-        SubSvc["SubmissionService + PyMuPDF Extraction (services/submission_service.py)"]
+    subgraph Backend["FastAPI Backend & Orchestration (main.py, core/, services/)"]
+        Auth["Bearer Auth & HMAC Worker Relay (api/auth.py)"]
+        AgentSvc["AgentService Idempotency & SSE Stream"]
+        SubSvc["SubmissionService + PyMuPDF PDF Extractor"]
+        EventLock["EventService (pg_try_advisory_xact_lock)"]
         DirectGraph["LangGraph direct_graph (Chat & Voice)"]
         SubGraph["LangGraph submission_graph (QA -> Senior -> Gate -> PM)"]
         Registry["AgentRegistry (core/registry.py)"]
     end
 
     subgraph Agents["Modular AI Coworkers (Strict Public Entrypoints)"]
-        Client["Client Agent\nagents/client/entrypoint.py"]
-        PM["Project Manager Agent\nagents/pm/entrypoint.py"]
-        Senior["Senior Engineer Agent\nagents/senior/entrypoint.py"]
-        QA["QA Engineer Agent\nagents/qa/entrypoint.py"]
+        Client["Client (agents/client/entrypoint.py)"]
+        PM["PM (agents/pm/entrypoint.py)"]
+        Senior["Senior (agents/senior/entrypoint.py)"]
+        QA["QA (agents/qa/entrypoint.py)"]
     end
 
-    subgraph Capabilities["Authorized Shared Services & Persistence"]
+    subgraph Infra["Persistence, Capabilities & Voice Runtime"]
         Facade["Role-Scoped AgentServices & Evidence Provenance"]
-        EvalSvc["EvaluationService (6-Category Educational Rubric)"]
+        EvalSvc["EvaluationService (6-Category Rubric & SkillProfile)"]
         PG[("PostgreSQL 17 (:55432)\n15 Relational Tables")]
         GH["Read-Only GitHub API & Pinned Snapshots"]
-        Runner["Restricted Docker Sandbox Runner\n(Optional Executable Suites)"]
+        VoiceWorker["LiveKit Worker + Silero VAD + Groq Whisper STT\n+ Shared VoiceTut GPU Worker"]
     end
 
-    UI --> Auth
-    Voice -->|Authenticated SSE Stream| Auth
-    Auth --> AgentSvc
-    Auth --> SubSvc
+    WebApp --> Auth
+    WebRTC <-->|WebRTC Audio + Transcripts| VoiceWorker
+    VoiceWorker -->|HMAC SSE /voice/internal/stream| Auth
+    Auth --> AgentSvc & SubSvc
     AgentSvc --> DirectGraph
-    SubSvc --> PG
-    SubSvc -->|TASK_SUBMITTED Event| SubGraph
-    DirectGraph --> Registry
-    SubGraph --> Registry
+    SubSvc --> EventLock --> SubGraph
+    DirectGraph & SubGraph --> Registry
     Registry --> Client & PM & Senior & QA
     Client & PM & Senior & QA --> Facade
-    Facade --> PG
-    Facade --> GH
-    SubGraph --> EvalSvc
-    EvalSvc --> PG
-    SubGraph -.->|Optional PR execution| Runner
+    Facade --> PG & GH
+    SubGraph --> EvalSvc --> PG
 ```
 
-### Real Learner Workflow
-1. **Select Scenario & Create Session (`POST /sessions`)**: The learner selects a validated training scenario linked to a real GitHub repository snapshot. The backend creates an isolated session, persists `Requirement` version 1, and triggers onboarding.
-2. **Onboarding (`Client Agent -> PM Agent`)**: The Client Agent presents the business objectives and requirements; the PM Agent converts them into a persisted `Task` (`status = "assigned"`).
-3. **Repository-Aware Mentoring (`POST /agents/{role}/chat` or `/stream` or Voice)**: The learner asks the Client Agent for requirement clarifications or the Senior Engineer Agent for codebase navigation (`read_file`, `repository_tree`) and progressive hints.
-4. **Direct Task Submission (`POST /tasks/{task_id}/submissions/text` or `/pdf`)**:
-   - **Text Submission**: Direct submission of code, technical analysis, and test cases.
-   - **PDF Submission**: Multipart PDF upload validated and extracted page-by-page (`--- [Page N] ---`) with **PyMuPDF (`fitz`)**.
-5. **Multi-Agent Review & Revision Loop (`submission_graph`)**:
-   - **QA Engineer Agent** evaluates the submission against acceptance criteria and baseline repository conventions using explicit evaluation methods (`document_review`, `requirements_validation`, `static_code_review`, `test_plan_review`) and tags each finding with its `evidence_type` (`static_analysis`, `document_evidence`, `llm_assessment`, etc.).
-   - **Senior Engineer Agent** reviews code quality, edge-case coverage, PDF page references, and QA findings, returning `approved` or `changes_requested`.
-   - **Deterministic Completion Gate & PM Agent**: `core/policies.completion_allowed()` checks that QA passed, Senior approved, `extraction_status != "insufficient_extraction"`, and attempt/requirement versions match. If incomplete, the task transitions to `changes_requested` (`revision_count += 1`); if approved, it transitions to `completed`.
-6. **Evidence-Based Rubric Evaluation & Skill Profile Update**: `EvaluationService` scores 6 weighted rubric categories, cites concrete strengths/weaknesses/record UUIDs, updates `SkillProfile`, and recommends the next scenario (`/users/me/recommendations`).
+---
+
+## 4. Multi-Agent Workflow
+
+```mermaid
+sequenceDiagram
+    actor Dev as Human Developer
+    participant Client as Client Agent (Mohamed)
+    participant PM as PM Agent (Salma)
+    participant QA as QA Agent (Ziad)
+    participant Senior as Senior Agent (Ali)
+    participant DB as PostgreSQL + EvaluationService
+
+    Dev->>PM: Start Scenario Session (POST /sessions -> /onboard)
+    Client->>DB: Clarify business objectives & Requirement v1
+    PM->>DB: Assign persisted Task (status = "assigned")
+    Dev->>Senior: Ask for hints in Text Chat or Arabic Voice
+    Senior-->>Dev: Progressive repository-aware hint (tinydb/operations.py)
+    Dev->>DB: Submit Text or PDF solution (PyMuPDF page extraction)
+    DB->>QA: Execute submission_graph (with advisory lock)
+    QA->>Senior: Persist TestRun (typed criteria & evidence)
+    Senior->>DB: Persist Review (approved / changes_requested)
+    alt QA failed OR Senior requested changes
+        DB->>PM: Transition Task -> "changes_requested" (revision_count + 1)
+        PM-->>Dev: Actionable revision feedback
+    else QA passed AND Senior approved
+        DB->>DB: Compute 6-category Evaluation & update SkillProfile
+        DB->>PM: Transition Task -> "completed"
+        PM-->>Dev: Final approval & recommended next scenarios
+    end
+```
 
 ---
 
-## 3. Four Modular AI Coworkers & Team Ownership
+## 5. Egyptian Arabic Voice Architecture
 
-Every agent lives in `agents/<role>/` and exposes **only** `agents/<role>/entrypoint.py` (`async def run(request: AgentRequest, services: AgentServices) -> AgentResult` and `def stream(request: AgentRequest, services: AgentServices) -> AsyncIterator[AgentStreamEvent]`). Teammates can replace internal graphs, prompts, and tools without touching core orchestration or other roles.
+```mermaid
+flowchart LR
+    Mic["Browser Microphone"] -->|WebRTC Audio| LK["LiveKit Room\nworkplace-<session_id>-<role>"]
+    LK --> Worker["voice/livekit_worker.py\n(VoiceEngine.for_room)"]
+    Worker --> VAD["Silero VAD + Groq Whisper STT\n(16 kHz PCM16)"]
+    VAD --> Bridge["ConversationBridge\n(HMAC /voice/internal/stream)"]
+    Bridge --> Agent["Selected Role Agent\n(client | pm | senior | qa)"]
+    Agent -->|Validated Arabic Reply| Tok["Sentence Tokenizer\n(. ! ? ؟ \\n)"]
+    Tok --> TTS["Shared VoiceTut GPU Worker\n(Abdelrahman · 32 steps · guidance 2.0)"]
+    TTS -->|24 kHz Audio Stream| LK
+    LK --> Speaker["Browser Audio Playback & Transcript"]
+```
 
-| Role | Owner | Public Entrypoint | Output Schema | Authorized `AgentServices` Capabilities |
-|---|---|---|---|---|
-| **Client Agent** | Mohamed Mahmoud | `agents/client/entrypoint.py` | `ClientOutput` (`reply`, `evidence`, `requirement_ids`, `clarification`) | `context`, `history` (strictly isolated from source code, submissions, and private tests) |
-| **Project Manager Agent** | Salma | `agents/pm/entrypoint.py` | `PMOutput` (`reply`, `evidence`, `task_title`, `priority`) | `context`, `history`, `reports`, `submission_content`, `create_task` (onboarding only) |
-| **Senior Engineer Agent** | Ali (Joint Architecture Lead) | `agents/senior/entrypoint.py` | `SeniorOutput` (`reply`, `evidence`, `verdict`, `findings`) | `context`, `history`, `reports`, `tree`, `read_file`, `submission_content`, `diff` |
-| **QA Engineer Agent** | Ziad (Joint Architecture Lead) | `agents/qa/entrypoint.py` | `QAOutput` (`reply`, `evidence`, `explanation`, `verdict`, `evaluation_methods`, `findings`) | `context`, `history`, `reports`, `tree`, `read_file`, `submission_content`, `diff` |
-
-*Full-Stack & Frontend Integration*: Previously assigned to Salah; backend routes (`main.py`, `api/`) and database migrations (`database/`) are complete and ready for frontend integration.
-
----
-
-## 4. Data Strategy, Real GitHub Project Catalog & PostgreSQL Schema
-
-### Read-Only GitHub Project Catalog (`data/manifests/`)
-GitHub is an authoritative **read-only project knowledge source** (`services/github_service.py`, `scripts/import_github_projects.py`). Learners never need to connect a GitHub account or open a Pull Request.
-
-| Project UUID | Repository | Pinned Base Commit SHA | License | Status & Validated Scenarios |
-|---|---|---|---|---|
-| `5c266f38-f9d3-532a-8cdf-ef459dce4c76` | `msiemens/tinydb` | `811910ccf6eeb84a76bf5fdd8ce36800737edf22` | MIT | **Validated** (233 upstream tests passing in Docker; 3 active scenarios: `setdefault`, `divide`, `multiply`) |
-| `f5eced0a-df1c-5e6e-9df4-4e16e72676e0` | `miguelgrinberg/microblog` | `a975ef64864354867c88e0ed3a17ba7d17dca752` | MIT | Imported catalog candidate |
-| `097359ed-6272-51f1-a87a-221836488325` | `fastapi/full-stack-fastapi-template` | `f8c6c147b12bb1c4d3253cc1b06f8b5ef81b10dd` | MIT | Imported catalog candidate |
-
-### PostgreSQL 17 Architecture (`database/models.py`)
-PostgreSQL 17 runs on `127.0.0.1:55432` (SQLite is rejected at startup). Migrations `0001_foundation.py` and `0002_direct_submissions.py` define 15 tables:
-- **Catalog & Context**: `companies`, `projects`, `scenarios`, `scenario_private_artifacts`
-- **Session & Lifecycle**: `users`, `sessions`, `requirements` (versioned per session), `tasks` (`ck_tasks_status` check constraint), `messages`, `agent_events` (`FOR UPDATE SKIP LOCKED` job lease queue)
-- **Submissions & Assessment**: `submissions` (`TEXT`, `PDF`, or optional `GITHUB_PR`, unique `(task_id, attempt_number)`), `test_runs` (QA findings & evidence types), `reviews` (Senior verdict & findings), `evaluations` (6-category rubric assessment), `skill_profiles`
+- **Dynamic 4-Role Room Routing**: Selecting **Mohamed Mahmoud** (`client`), **Salma** (`pm`), **Ali** (`senior`), or **Ziad** (`qa`) in `/voice` requests a role-scoped LiveKit JWT from `POST /voice/token` for `workplace-<session_id>-<role>`. `VoiceEngine.for_room()` dispatches the room to the requested coworker while sharing a single persistent `_SHARED_TTS_WORKER` CUDA instance.
+- **Verification Scope**: Token issuance for all 4 roles, live LiveKit Cloud room connectivity (`1 remote participant connected`), SSE voice streaming, and local RTX 4060 VoiceTut WAV synthesis (`24 kHz`, `RTF = 0.228`) are verified automatically. Physical human microphone capture and subjective speaker listening remain operator-bound.
 
 ---
 
-## 5. Independent Egyptian Arabic Voice Engine (`voice/`)
+## 6. Technology Stack
 
-`voice/voice_engine.py` is the single public voice integration facade. Role agents never import LiveKit, STT, or TTS modules.
-
-- **Pipeline**: `Microphone -> LiveKit Room -> Silero VAD -> Groq Whisper STT (16 kHz PCM16) -> ConversationBridge -> POST /agents/{role}/stream (SSE) -> Selected Agent -> ArabicEnglishSentenceTokenizer -> Persistent VoiceTut CUDA Worker -> 24 kHz Audio Playback`.
-- **Approved VoiceTut Configuration**: Model `masterofaudio2077/voicetut-egyptian-tashkeel`, reference speaker `Abdelrahman`, `32` inference steps, guidance scale `2.0`, cached `VoiceClonePrompt`, natural sentence-only segmentation (`. ! ? ؟ \n`), and isolated GPU Python environment.
+| Layer | Technologies & Verified Versions |
+| :--- | :--- |
+| **Frontend** | React `19.0`, TypeScript `~5.7.2`, Vite `6.1+`, Tailwind CSS `v4.0.7`, React Router `7.2`, TanStack Query `5.66`, Recharts `2.15`, `livekit-client` `2.9`, `react-markdown` `10.0`, `lucide-react` |
+| **Backend** | FastAPI `>=0.115`, Uvicorn `>=0.34`, Pydantic `>=2.12`, PyMuPDF (`fitz` `>=1.24`), `httpx`, `defusedxml` |
+| **Agentic AI** | LangGraph `>=1.1`, `langchain-openai` `>=1.1`, Groq (`openai/gpt-oss-20b`) |
+| **Database** | PostgreSQL `17` (Docker), SQLAlchemy `>=2.0.41`, Alembic `>=1.16`, `psycopg[binary]` `>=3.2` |
+| **Voice AI** | LiveKit Agents & `livekit-api`, Silero VAD, Groq Whisper STT, `masterofaudio2077/voicetut-egyptian-tashkeel` (CUDA) |
+| **Testing & Tooling** | `pytest` `>=8.4`, `ruff` `>=0.11`, Playwright (headless Chrome), Graphify `0.9.123` |
 
 ---
 
-## 6. Installation, Local Startup & Testing Commands
+## 7. Repository Structure
+
+```text
+Multi-Agent-System/
+├── agents/                 # Modular AI coworkers (client, pm, senior, qa) with strict entrypoint.py
+├── api/                    # Bearer/HMAC auth (auth.py) & Pydantic schemas (schemas.py)
+├── core/                   # Config, Pydantic contracts, LangGraph orchestrator, policies, registry
+├── database/               # SQLAlchemy 2.0 models (15 tables), connection, Alembic migrations (0001, 0002)
+├── services/               # AgentService, AgentServices facade, SubmissionService, EvaluationService, GitHub
+├── sandbox/                # Restricted Docker QA runner for optional executable suites
+├── voice/                  # VoiceEngine facade, LiveKit worker, HMAC ConversationBridge
+├── voice_agent/            # Isolated VoiceTut Egyptian Tashkeel GPU worker & sentence tokenizer
+├── frontend/               # React 19 + TypeScript + Vite 6 + Tailwind v4 SPA
+├── scripts/                # start_all.ps1, stop_all.ps1, setup.ps1, seed_database.py, verify_frontend.py
+├── data/                   # Read-only GitHub project manifests & validated scenario definitions
+├── tests/                  # 40 automated unit, security, advisory-lock, voice & DB integration tests
+├── docs/                   # Architecture, Setup, Run Guide, Screenshots, Design System & Handover memory
+└── graphify-out/           # Local AST knowledge graph (graph.json, GRAPH_REPORT.md, manifest.json)
+```
+
+---
+
+## 8. Installation and Quick Start
+
+See **[`docs/SETUP.md`](docs/SETUP.md)** for full prerequisites, environment variable reference, and VoiceTut GPU setup.
 
 ```powershell
-# 1. Create virtual environment and install dependencies
-.\scripts\setup.ps1
+# 1. Clone the private repository (requires collaborator access)
+git clone https://github.com/Ali-Developments/Multi-Agent-System.git
+cd Multi-Agent-System
 
-# 2. Configure .env (copy from .env.example and set LLM_API_KEY or GROQ_API_KEY)
+# 2. Setup Python backend virtual environment & .env
+.\scripts\setup.ps1
+# Add your LLM_API_KEY / GROQ_API_KEY in .env
+
+# 3. Start PostgreSQL 17, apply migrations & seed real GitHub catalog
 docker compose up -d postgres
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m scripts.seed_database
-.\.venv\Scripts\python.exe -m scripts.create_user --name "Developer"
 
-# 3. Start FastAPI backend (http://127.0.0.1:8000 | Swagger UI: http://127.0.0.1:8000/docs)
-.\scripts\start_backend.ps1
-
-# 4. In a second terminal, run the background workflow worker
-.\.venv\Scripts\python.exe -m scripts.worker
-
-# 5. Run the 38 automated tests (unit, security, voice streaming & live PostgreSQL integration) and Ruff linter
-$env:RUN_DATABASE_TESTS='1'
-.\.venv\Scripts\python.exe -m pytest -v
-python -m ruff check core services agents database api sandbox scripts voice tests main.py
-
-# 6. Run live end-to-end multi-agent & direct Text/PDF submission verification
-.\.venv\Scripts\python.exe -m scripts.verify_agents
+# 4. Install frontend dependencies
+cd frontend
+npm ci
+cd ..
 ```
 
 ---
 
-## 7. Actual Verified Results & Current Limitations
+## 9. Running the Application
 
-### Verified Capabilities
-- **38 / 38 automated tests passing** (`0` failures, `0` skipped) and **0 Ruff lint errors**.
-- **Live End-to-End Multi-Agent Workflow**: Verified onboarding task creation, Client clarification, Senior repository-aware mentoring (`tinydb/operations.py`), incomplete Text submission rejection (`qa=failed`, `senior=changes_requested`, `task.status=changes_requested`, `revision_count=1`), 2-page PyMuPDF PDF revision extraction (2,403 chars) and approval (`qa=passed`, `senior=approved`, `task.status=completed`), rubric evaluation (`aggregate=94.2`, `critical_gate_passed=true`), and 6 `SkillProfile` database updates.
-- **Live Senior Agent Voice Synthesis**: Verified Egyptian Arabic Senior Agent streaming response (`channel="voice"`) synthesized via the persistent VoiceTut CUDA worker (`24,000 Hz`, `25.16 s` audio in `5.747 s`, `RTF=0.228`, `2,294 MB` peak VRAM on RTX 4060).
+See **[`docs/RUN_APPLICATION.md`](docs/RUN_APPLICATION.md)** for terminal-by-terminal commands, Text-only mode, and Linux/macOS equivalents.
 
-### Current Limitations
-- **Physical Microphone & LiveKit Room Listening**: Automated tests and GPU synthesis verify the backend-to-VoiceTut WAV pipeline; live human microphone capture and WebRTC room listening require a human operator in a LiveKit client.
-- **PDF Image/Diagram OCR**: PyMuPDF extracts text and flags image-only pages as `image_only_unverified` (`partial_extraction` or `insufficient_extraction`) rather than guessing visual diagram contents.
-- **Buffered Validated Streaming**: Public replies are emitted after JSON schema and provenance validation so internal `<think>` tags or raw tool payloads never enter TTS.
+```powershell
+# One-command startup (PostgreSQL, Migrations, FastAPI :8000, Worker, Vite :5173)
+.\scripts\start_all.ps1
 
----
+# Optional: include LiveKit + GPU Voice Worker
+.\scripts\start_all.ps1 -WithVoice
 
-## 8. Graphify Knowledge Graph & Coding Agent Instructions
+# Safe shutdown (preserves PostgreSQL data)
+.\scripts\stop_all.ps1
+```
 
-This repository includes a code-only AST knowledge graph in [`graphify-out/graph.json`](graphify-out/graph.json) and [`graphify-out/GRAPH_REPORT.md`](graphify-out/GRAPH_REPORT.md) (**82 code files · 516 nodes · 1,570 edges · 34 communities · 0 import cycles**).
-
-1. **Before Exploring Code**: Read [`AGENTS.md`](AGENTS.md), [`docs/CODEX_HANDOVER.md`](docs/CODEX_HANDOVER.md), and [`docs/HANDOVER.md`](docs/HANDOVER.md).
-2. **Use Graphify First**: Run `graphify query "<question>"`, `graphify explain "<symbol>"`, `graphify path "<A>" "<B>"` (or use the Graphify MCP server tools `query_graph`, `get_node`, `shortest_path`, `graph_stats`, `recall`, `remember`) to locate symbols and inspect blast radius before modifying shared contracts, models, orchestration, or the Voice Engine.
-3. **After Modifying Code**: Run test suites, run `graphify update .`, and update `docs/HANDOVER.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/DECISIONS.md`, and `docs/CHANGELOG.md`.
+- **Frontend Web App**: `http://127.0.0.1:5173`
+- **Backend API**: `http://127.0.0.1:8000`
+- **Swagger / OpenAPI Docs**: `http://127.0.0.1:8000/docs`
 
 ---
 
-## 9. Documentation Index
+## 10. Application Screenshots
 
-- **Agent Handover & Memory**: [AGENTS.md](AGENTS.md) | [Codex Handover](docs/CODEX_HANDOVER.md) | [Project Handover](docs/HANDOVER.md) | [Decisions (ADRs)](docs/DECISIONS.md) | [Changelog](docs/CHANGELOG.md) | [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
-- **Architecture & Data**: [Project Overview](docs/PROJECT_OVERVIEW.md) | [Architecture](docs/ARCHITECTURE.md) | [Database Schema & ERD](docs/DATABASE_SCHEMA.md) | [Data Strategy](docs/DATA_STRATEGY.md) | [GitHub Integration](docs/GITHUB_INTEGRATION.md)
-- **Workflows & Services**: [Submission System (Text & PDF)](docs/SUBMISSION_SYSTEM.md) | [Orchestration](docs/ORCHESTRATION.md) | [Evaluation Rubric](docs/EVALUATION.md) | [Workflow Lifecycle](docs/WORKFLOW.md) | [API Contracts](docs/API_CONTRACTS.md) | [Voice Engine](docs/VOICE_ENGINE.md)
-- **Operations & Team**: [Agent Contracts](docs/AGENT_CONTRACTS.md) | [Agent Integration](docs/AGENT_INTEGRATION.md) | [Team Guide](docs/TEAM_GUIDE.md) | [Security](docs/SECURITY.md) | [Setup](docs/SETUP.md) | [Testing](docs/TESTING.md)
-- **Role Guides**: [Client Agent](docs/agents/CLIENT_AGENT.md) | [PM Agent](docs/agents/PM_AGENT.md) | [Senior Agent](docs/agents/SENIOR_AGENT.md) | [QA Agent](docs/agents/QA_AGENT.md)
+Explore the complete visual walkthrough in **[`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md)**.
+
+| Project Catalog & Scenarios | Coworker Streaming Chat |
+| :---: | :---: |
+| ![Project Catalog](docs/screenshots/project-catalog.png) | ![Agent Chat](docs/screenshots/agent-chat.png) |
+| **Developer Performance & Telemetry** | **Dynamic 4-Role Voice Meeting Room** |
+| ![Developer Performance](docs/screenshots/developer-performance.png) | ![Voice Meeting Room](docs/screenshots/voice-meeting.png) |
+
+---
+
+## 11. Verified Test Results
+
+- **Backend Automated Tests (`pytest`)**: **40 passed, 0 failed, 0 skipped** (`$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -q`).
+- **Static Linter (`ruff`)**: **All checks passed (`0` errors)**.
+- **Frontend Production Build**: `npm run build` (`tsc -b && vite build`) succeeded in `3.85s` with `manualChunks` (`livekit`, `recharts`, `markdown`) and `0` warnings.
+- **Live Browser E2E (`scripts/verify_frontend.py`)**:
+  - Attempt 1 (`TEXT`) rejected (`qa=failed`, `senior=changes_requested`, `Evaluation=35.3%`).
+  - Attempt 2 (`PDF`, 2 pages parsed via PyMuPDF) approved (`qa=passed`, `senior=approved`, `Evaluation=92.0%`, `Task=completed`, `6` `SkillProfile` rows updated).
+  - LiveKit Cloud room connected (`workplace-<session_id>-senior`, `1 remote participant connected`).
+  - All **20 responsive screenshots** (`1920x1080`, `1440x900`, `768x1024`, `390x844`) passed with `0` horizontal overflow, `0` console errors, and `0` API errors.
+
+---
+
+## 12. Current Limitations
+
+- **Physical Microphone & Subjective Listening**: Automated tests verify token issuance, WebRTC room connection, SSE streaming, and 24 kHz WAV synthesis (`RTF = 0.228`), while physical human microphone speech and speaker listening require a human operator.
+- **PDF Image/Diagram OCR**: PyMuPDF extracts embedded text and flags image-only pages as `image_only_unverified` rather than guessing visual diagram contents.
+- **Buffered Validated Streaming**: Agent replies are validated against strict Pydantic JSON schemas and server provenance before streaming to chat or TTS so internal reasoning tags never leak.
+
+---
+
+## 13. Documentation Index
+
+- **Getting Started**: [Installation & Setup (`docs/SETUP.md`)](docs/SETUP.md) | [Running the App (`docs/RUN_APPLICATION.md`)](docs/RUN_APPLICATION.md) | [Screenshot Gallery (`docs/SCREENSHOTS.md`)](docs/SCREENSHOTS.md)
+- **Frontend & Design**: [Frontend Architecture](docs/FRONTEND_ARCHITECTURE.md) | [Design System](docs/DESIGN_SYSTEM.md) | [Frontend Integration](docs/FRONTEND_INTEGRATION.md) | [UI/UX Audit](docs/UI_UX_AUDIT.md) | [Skills Usage](docs/SKILLS_USAGE.md)
+- **Engineering Memory**: [AGENTS.md](AGENTS.md) | [Project Handover](docs/HANDOVER.md) | [Codex Handover](docs/CODEX_HANDOVER.md) | [Decisions (ADRs)](docs/DECISIONS.md) | [Changelog](docs/CHANGELOG.md) | [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
+- **Backend & Role Specs**: [Architecture](docs/ARCHITECTURE.md) | [Database Schema](docs/DATABASE_SCHEMA.md) | [Submission System](docs/SUBMISSION_SYSTEM.md) | [Voice Engine](docs/VOICE_ENGINE.md) | [Team Guide](docs/TEAM_GUIDE.md)
+
+---
+
+## 14. Team Integration & Graphify Knowledge Graph
+
+- **Strict Agent Entrypoints**: Teammates independently develop `agents/client/`, `agents/pm/`, `agents/senior/`, and `agents/qa/` behind `entrypoint.py` (`run` and `stream`) without touching `core/orchestrator.py` or `main.py`.
+- **Graphify-First Navigation**: Local AST knowledge graph at [`graphify-out/graph.json`](graphify-out/graph.json) (**169 files · 1,929 nodes · 4,336 edges · 125 communities · 0 import cycles**) powers `graphify query`, `graphify explain`, and `graphify path`. Refresh locally after code edits with `graphify update .`.
