@@ -1,0 +1,52 @@
+{
+  "project_id": "5c266f38-f9d3-532a-8cdf-ef459dce4c76",
+  "name": "tinydb",
+  "repository": "msiemens/tinydb",
+  "source_url": "https://github.com/msiemens/tinydb",
+  "base_commit_sha": "811910ccf6eeb84a76bf5fdd8ce36800737edf22",
+  "license": "MIT",
+  "description": "TinyDB is a lightweight document oriented database optimized for your happiness :)",
+  "languages": [
+    "Python"
+  ],
+  "frameworks": [],
+  "difficulty": "requires_review",
+  "setup_commands": [],
+  "test_commands": [],
+  "documentation_paths": [
+    "LICENSE",
+    "README.rst",
+    "pyproject.toml"
+  ],
+  "source_issue_urls": [],
+  "test_paths": [
+    "pytest.ini",
+    "tests/__init__.py",
+    "tests/conftest.py",
+    "tests/test_middlewares.py",
+    "tests/test_operations.py",
+    "tests/test_queries.py",
+    "tests/test_storages.py",
+    "tests/test_tables.py",
+    "tests/test_tinydb.py",
+    "tests/test_utils.py"
+  ],
+  "baseline_validation_status": "passed",
+  "imported_at": "2026-11-29T15:11:46.823134+00:00",
+  "provenance": "GitHub REST API; pinned README, license and configuration inspected; no code executed",
+  "baseline_result": {
+    "head_sha": "811910ccf6eeb84a76bf5fdd8ce36800737edf22",
+    "image": "sha256:48159dcba5e4a8bf04c861d530baaf22e1b174a02e40bfed8fe32889c56608fc",
+    "suite": "tinydb-baseline-v1",
+    "status": "passed",
+    "counts": {
+      "tests": 233,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "exit_code": 0,
+    "duration_seconds": 2.288,
+    "artifact_ref": "artifacts\\workplace-dfa30bede37f41c1baee49b28624d539"
+  }
+}

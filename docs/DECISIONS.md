@@ -1,0 +1,68 @@
+# Architectural Decision Records (`docs/DECISIONS.md`)
+
+This document records the authoritative architectural decisions for the **Agentic AI Virtual Software Workplace Simulator** so coding agents (Codex, Antigravity) and human teammates do not revert intentional design choices.
+
+---
+
+## ADR-001: Direct Text and PDF Task Submissions Replace Mandatory GitHub Pull Requests
+- **Status**: Accepted & Implemented (2026-11-29)
+- **Context**: The initial foundation required every learner to connect a GitHub account, maintain a user-owned training repository fork, and submit work exclusively via GitHub Pull Requests and webhooks, which blocked local MVP demonstrations and added unnecessary friction.
+- **Decision**:
+  1. Support two direct task submission channels:
+     - **Text Submission**: `POST /tasks/{task_id}/submissions/text` (validated JSON up to 200,000 characters).
+     - **PDF Submission**: `POST /tasks/{task_id}/submissions/pdf` (`multipart/form-data` up to 10 MB / 100 pages, extracted page-by-page using **PyMuPDF / `fitz`**).
+  2. Normalize both submission types into a common structure (`services.submission_content()`) so QA, Senior, and PM agents inspect uniform content and extraction metadata.
+  3. Make `users.github_login`, `sessions.working_repository`, `sessions.repository_id`, and PR-specific columns on `submissions` nullable (Migration `0002_direct_submissions.py`), preserving the legacy PR flow only as an optional isolated adapter.
+- **Consequences**: Learners can complete the entire onboarding, mentoring, submission, revision, approval, and rubric evaluation lifecycle locally without a GitHub account or PR URL.
+
+---
+
+## ADR-002: GitHub Remains an Authoritative Read-Only Project Knowledge Source
+- **Status**: Accepted & Implemented (2026-11-29)
+- **Context**: Removing mandatory PR submissions must not turn the simulator into a toy system with fabricated projects.
+- **Decision**:
+  - Retain [services/github_service.py](file:///d:/Competitions/AOU/Multi-Agent-System/services/github_service.py) and [scripts/import_github_projects.py](file:///d:/Competitions/AOU/Multi-Agent-System/scripts/import_github_projects.py) to import real, licensed open-source repositories (`msiemens/tinydb`, `miguelgrinberg/microblog`, `fastapi/full-stack-fastapi-template`) with pinned commit SHAs, file trees, and documentation snapshots.
+  - `AgentServices.tree()` and `AgentServices.read_file()` serve pinned local snapshots (`artifacts/qa-build/snapshot/` and `artifacts/imports/<project_id>/`) first and fall back to the read-only GitHub REST API at the exact `base_sha`.
+- **Consequences**: Senior and QA agents cite real repository files at exact commit SHAs without executing arbitrary downloaded code on the host or hitting GitHub unauthenticated rate limits.
+
+---
+
+## ADR-003: Modular Agent Entrypoints & Single-Execution Buffered Streaming
+- **Status**: Accepted & Implemented (2026-11-29)
+- **Context**: Four teammates own the four AI coworkers (`client`, `pm`, `senior`, `qa`) and need to iterate on internal prompts, tools, and subgraphs independently while supporting both text chat and Egyptian Arabic voice synthesis.
+- **Decision**:
+  - Enforce `agents/<role>/entrypoint.py` (`run(request, services)` and `stream(request, services)`) as the sole public integration boundary via `AgentRegistry`.
+  - `run()` consumes `stream()` once, and `AgentService` caches completed requests by `chat:<request_id>` + SHA-256 request fingerprint in PostgreSQL.
+  - Validate the final LLM JSON output against role-specific Pydantic schemas (`ClientOutput`, `PMOutput`, `SeniorOutput`, `QAOutput`), strip any unretrieved citations against server-owned `services.evidence`, and emit the validated reply as a single `text_delta` before `final`.
+- **Consequences**: Zero duplicate LLM invocations; internal reasoning tags (`<think>`) or malformed JSON never leak into public chat or VoiceTut TTS.
+
+---
+
+## ADR-004: Evidence-Typed QA Evaluation & Deterministic Completion Gate
+- **Status**: Accepted & Implemented (2026-11-29)
+- **Context**: Direct text and PDF submissions contain code, explanations, and unit test plans that are not automatically executed in a Docker container on every upload. Agents must never fabricate test execution results.
+- **Decision**:
+  - Require `QAOutput` findings (`QAFinding`) to specify both `evaluation_method` (`document_review`, `requirements_validation`, `static_code_review`, `test_plan_review`, `automated_execution`) and `evidence_type` (`executed_test`, `static_analysis`, `document_evidence`, `llm_assessment`, `user_reported`, `insufficient_evidence`, `not_verified`).
+  - Strip `automated_execution` and `executed_test` in the orchestrator whenever a submission was not run through the Docker sandbox runner.
+  - Enforce `core/policies.completion_allowed()` in the `transition` node: a task can transition to `completed` only when `qa_status == "passed"`, `senior.verdict == "approved"`, `extraction_status != "insufficient_extraction"`, `task.latest_submission_id == submission.id`, and the reviewed/tested attempt numbers and requirement versions match.
+- **Consequences**: Stale reviews on old attempts cannot approve newer submissions, blank/unextractable PDFs cannot pass, and `EvaluationService` explicitly distinguishes `document_assessed_unexecuted` from `observed_suite_only`.
+
+---
+
+## ADR-005: Independent Egyptian Arabic Voice Engine Facade
+- **Status**: Accepted & Implemented (2026-11-29)
+- **Context**: The manually approved local Egyptian VoiceTut setup (`masterofaudio2077/voicetut-egyptian-tashkeel`, speaker `Abdelrahman`, 32 steps, guidance 2.0) runs in a separate CUDA Python environment and must not couple role agents to audio dependencies.
+- **Decision**:
+  - Keep all voice/LiveKit/TTS imports behind [voice/voice_engine.py](file:///d:/Competitions/AOU/Multi-Agent-System/voice/voice_engine.py) and `voice_agent/`.
+  - Connect the voice process to the backend via `ConversationBridge` over `POST /agents/{role}/stream` (SSE) with `channel="voice"`, sharing a single persistent GPU worker (`VoiceTutWorkerClient`).
+- **Consequences**: Text and voice share the same role agent and PostgreSQL conversation history without loading duplicate GPU models or adding a generic intermediary voice LLM.
+
+---
+
+## ADR-006: Graphify Code Knowledge Graph & Shared Markdown Memory
+- **Status**: Accepted & Implemented (2026-11-29)
+- **Context**: Multiple coding agents (Codex, Antigravity) collaborate on this workspace under session and token limits.
+- **Decision**:
+  - Maintain an AST-extracted knowledge graph in `graphify-out/graph.json` (`graphify update .` after code edits) and shared Markdown memory in `AGENTS.md`, `docs/HANDOVER.md`, `docs/IMPLEMENTATION_STATUS.md`, `docs/DECISIONS.md`, and `docs/CHANGELOG.md`.
+- **Consequences**: Agents navigate symbol dependencies in 1–2 graph queries instead of re-scanning 82+ files, and handovers survive session interruptions without context loss.
+

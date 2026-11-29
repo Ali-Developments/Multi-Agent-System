@@ -1,0 +1,41 @@
+{
+  "scenario_id": "344c3c04-b91e-57bd-b2fd-cbd530f6467f",
+  "project_id": "5c266f38-f9d3-532a-8cdf-ef459dce4c76",
+  "base_commit_sha": "811910ccf6eeb84a76bf5fdd8ce36800737edf22",
+  "scenario_version": 1,
+  "source_provenance": {
+    "kind": "team_authored",
+    "source_url": "https://github.com/msiemens/tinydb/blob/811910ccf6eeb84a76bf5fdd8ce36800737edf22/tinydb/operations.py"
+  },
+  "business_context": "A team maintaining a small document-based inventory app needs reusable update operations.",
+  "task_title": "Add a non-destructive default update operation",
+  "task_category": "feature",
+  "difficulty": "junior",
+  "difficulty_rank": 1,
+  "expected_skills": [
+    "Python closures",
+    "mutation semantics",
+    "regression testing"
+  ],
+  "learning_objectives": [
+    "Follow existing public APIs",
+    "Cover edge cases without changing unrelated behavior"
+  ],
+  "client_requirements": [
+    "Fill an absent field while preserving an existing value.",
+    "Support any value including None and false values."
+  ],
+  "acceptance_criteria": [
+    "setdefault(field, value) returns an in-place transform.",
+    "An existing value, including None, is preserved.",
+    "Missing fields are initialized; unrelated fields are preserved."
+  ],
+  "estimated_minutes": 45,
+  "public_test_references": [
+    "tests/test_operations.py"
+  ],
+  "evaluation_rubric_version": 1,
+  "mentoring_policy": "Progressive hints; no full implementation or hidden tests",
+  "prerequisites": [],
+  "suite": "tinydb-setdefault-v1"
+}

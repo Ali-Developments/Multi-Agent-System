@@ -1,0 +1,26 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python & Tool Caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Local Model Checkpoints, Logs, Runtime Artifacts & Audio
+models/
+logs/
+artifacts/
+private/
+*.wav
+
+# Graphify Transient Caches & Backups (Keep graph.json, GRAPH_REPORT.md, manifest.json trackable)
+graphify-out/cache/
+graphify-out/20*/
+graphify-out/.graphify_*
+graphify-out/.cloud-cta-shown
+graphify-out/graph.html

@@ -1,0 +1,33 @@
+{
+  "project_id": "f5eced0a-df1c-5e6e-9df4-4e16e72676e0",
+  "name": "microblog",
+  "repository": "miguelgrinberg/microblog",
+  "source_url": "https://github.com/miguelgrinberg/microblog",
+  "base_commit_sha": "a975ef64864354867c88e0ed3a17ba7d17dca752",
+  "license": "MIT",
+  "description": "The microblogging application developed in my Flask Mega-Tutorial series. This version maps to the 2024 Edition of the tutorial.",
+  "languages": [
+    "Python",
+    "HTML",
+    "Mako",
+    "Dockerfile",
+    "Shell",
+    "Procfile"
+  ],
+  "frameworks": [],
+  "difficulty": "requires_review",
+  "setup_commands": [],
+  "test_commands": [],
+  "documentation_paths": [
+    "LICENSE",
+    "README.md",
+    "requirements.txt"
+  ],
+  "source_issue_urls": [],
+  "test_paths": [
+    "tests.py"
+  ],
+  "baseline_validation_status": "pending",
+  "imported_at": "2026-11-29T15:11:41.570215+00:00",
+  "provenance": "GitHub REST API; pinned README, license and configuration inspected; no code executed"
+}

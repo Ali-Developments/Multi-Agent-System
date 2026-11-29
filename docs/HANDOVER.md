@@ -1,0 +1,128 @@
+# Project Handover & Shared Agent Memory (`docs/HANDOVER.md`)
+
+**Last Updated**: 2026-11-29  
+**Workspace Root**: `D:\Competitions\AOU\Multi-Agent-System`  
+**Previous Agents**: OpenAI Codex (Initial Foundation) $\rightarrow$ Google Antigravity (Direct Text/PDF Submission Migration, End-to-End Live Verification, Voice Verification, Graphify & Shared Memory Handover)
+
+---
+
+## 1. Quick Orientation for the Next Agent
+
+Before scanning the repository:
+1. Read [`AGENTS.md`](../AGENTS.md), this file (`docs/HANDOVER.md`), [`docs/IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md), and [`docs/DECISIONS.md`](DECISIONS.md).
+2. Query the local Graphify knowledge graph (`graphify-out/graph.json`):
+   - **Current Graphify Metrics**: **82 code files · 516 nodes · 1,570 edges · 34 communities** (`92% EXTRACTED`, `8% INFERRED`, `0% AMBIGUOUS`, `0` import cycles).
+   - **Graphify CLI**: `graphify query "<question>"`, `graphify explain "<symbol>"`, `graphify path "<A>" "<B>"`.
+   - **Graphify MCP**: Configured in `%USERPROFILE%\.gemini\antigravity\mcp_config.json` (`uv run --with graphifyy==0.9.123 --with mcp -m graphify.serve D:/Competitions/AOU/Multi-Agent-System/graphify-out/graph.json`), exposing 13 tools (`query_graph`, `affected`, `get_node`, `get_section`, `get_neighbors`, `get_community`, `god_nodes`, `graph_stats`, `shortest_path`, `import_cycles`, `list_prs`, `get_pr_impact`, `triage_prs`).
+   - *Note*: The active Antigravity conversation started before `mcp_config.json` was written at 17:43, so `graphify` was verified directly over JSON-RPC stdio and CLI (`graphify 0.9.123`), and will auto-load in new Antigravity sessions.
+
+---
+
+## 2. Current Architecture & Completed Features
+
+```mermaid
+flowchart LR
+    Dev[Developer / CLI / Swagger] --> API[FastAPI main.py]
+    Voice[LiveKit + VoiceTut GPU Worker] --> API
+    API --> AgentSvc[services/agent_service.py]
+    AgentSvc --> DirectGraph[core/orchestrator.py::direct_graph]
+    DirectGraph --> Registry[core/registry.py]
+    Registry --> Roles["agents/{client,pm,senior,qa}/entrypoint.py"]
+    Roles --> Runtime[services/agent_runtime.py]
+    Runtime --> Facade[services/agent_services.py]
+    Facade --> PG[(PostgreSQL 17 :55432)]
+    Facade --> GH[Read-Only GitHub & Pinned Snapshots]
+    API --> SubSvc[services/submission_service.py + PyMuPDF]
+    SubSvc --> PG
+    SubSvc --> SubGraph[core/orchestrator.py::submission_graph]
+    SubGraph --> Roles
+    SubGraph --> EvalSvc[services/evaluation_service.py]
+```
+
+### Completed & Verified Subsystem Inventory
+1. **Modular Role Entrypoints (`agents/{client,pm,senior,qa}/entrypoint.py`)**:
+   - Every role exposes `async def run(request: AgentRequest, services: AgentServices) -> AgentResult` and `def stream(request: AgentRequest, services: AgentServices) -> AsyncIterator[AgentStreamEvent]`.
+   - Validated by `AgentRegistry.register()` in [core/registry.py](file:///d:/Competitions/AOU/Multi-Agent-System/core/registry.py).
+2. **Direct Text & PyMuPDF PDF Submission System ([services/submission_service.py](file:///d:/Competitions/AOU/Multi-Agent-System/services/submission_service.py))**:
+   - `create_text_submission()`, `create_pdf_submission()`, `extract_pdf_content()`, `get_submission()`, `get_submission_content()`, `list_task_submissions()`, `process_submission()`, `update_submission_status()`, `create_revision()`.
+   - Real page-level text and image metadata extraction via **PyMuPDF (`fitz`)** with `%PDF-` header checks, 10 MB size limit (`413`), 100-page cap, NUL stripping, path traversal guard, and `insufficient_extraction` detection for blank/image-only PDFs.
+   - Mandatory GitHub PRs and user-owned GitHub forks removed from the MVP path (`working_repository` and `github_login` are optional).
+3. **PostgreSQL 17 Persistence & Alembic Migrations (`database/`)**:
+   - Running in Docker container `multi-agent-system-postgres-1` on `127.0.0.1:55432`.
+   - Migrations `0001` ([0001_foundation.py](file:///d:/Competitions/AOU/Multi-Agent-System/database/migrations/versions/0001_foundation.py)) and `0002` ([0002_direct_submissions.py](file:///d:/Competitions/AOU/Multi-Agent-System/database/migrations/versions/0002_direct_submissions.py)) applied (`alembic current` = `0002 (head)`).
+4. **LangGraph Multi-Agent Review Workflow ([core/orchestrator.py](file:///d:/Competitions/AOU/Multi-Agent-System/core/orchestrator.py))**:
+   - `submission_graph`: **QA Agent (`qa`) $\rightarrow$ Senior Engineer Agent (`senior`) $\rightarrow$ Deterministic Transition & Evaluation (`transition`) $\rightarrow$ Project Manager Agent (`pm`)**.
+   - Enforces `completion_allowed()` ([core/policies.py](file:///d:/Competitions/AOU/Multi-Agent-System/core/policies.py)): task completes only when `qa_status == "passed"`, `senior.verdict == "approved"`, `extraction_status != "insufficient_extraction"`, `task.latest_submission_id == submission.id`, `reviewed_attempt == tested_attempt == current_attempt`, and `review.requirement_version == current_requirement.version`.
+5. **Evidence-Based Rubric Evaluation ([services/evaluation_service.py](file:///d:/Competitions/AOU/Multi-Agent-System/services/evaluation_service.py))**:
+   - Computes rubric scores across `functional_correctness` (35%), `code_quality` (20%), `testing` (15%), `problem_solving` (15%), `communication` (10%), and `workflow_discipline` (5%), distinguishing `document_assessed_unexecuted` from `observed_suite_only`, and updates `SkillProfile` rows.
+6. **Independent Egyptian Arabic Voice Engine (`voice/` & `voice_agent/`)**:
+   - Public facade [voice/voice_engine.py](file:///d:/Competitions/AOU/Multi-Agent-System/voice/voice_engine.py) + SSE bridge [voice/conversation_bridge.py](file:///d:/Competitions/AOU/Multi-Agent-System/voice/conversation_bridge.py) + LiveKit worker [voice/livekit_worker.py](file:///d:/Competitions/AOU/Multi-Agent-System/voice/livekit_worker.py).
+   - Preserves `masterofaudio2077/voicetut-egyptian-tashkeel`, speaker `Abdelrahman`, `32` inference steps, guidance `2.0`, natural sentence segmentation, and isolated GPU interpreter `D:\Competitions\AOU\Simulation work\Egyptian-Voice-AI-Lab\models\.venv_omnivoice\Scripts\python.exe`.
+
+---
+
+## 3. Latest Git Status & Safe Tracking Strategy
+
+- **Current Git Status**: `fatal: not a git repository (or any of the parent directories): .git`. The workspace directory `D:\Competitions\AOU\Multi-Agent-System` has not had `git init` executed yet, per strict restriction not to initialize or push without team confirmation.
+- **Updated [`.gitignore`](../.gitignore)**:
+  - Excludes `.env`, `.env.*` (except `!.env.example`), `.venv/`, `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`, `models/`, `logs/`, `artifacts/`, `private/`, `*.wav`, and transient Graphify cache/backup directories (`graphify-out/cache/`, `graphify-out/20*/`, `graphify-out/.graphify_*`, `graphify-out/.cloud-cta-shown`).
+  - Explicitly allows tracking of `AGENTS.md`, `.agents/rules/*.md`, `docs/*.md`, `docs/agents/*.md`, `graphify-out/GRAPH_REPORT.md`, `graphify-out/graph.json`, and `graphify-out/manifest.json`.
+
+---
+
+## 4. Verification Summary & Evidence Classification
+
+| Verification Layer | Status | Exact Evidence |
+|---|---|---|
+| **Static Analysis & Linter (`ruff`)** | **Verified (0 errors)** | `python -m ruff check core services agents database api sandbox scripts voice tests main.py` $\rightarrow$ `All checks passed!` |
+| **Static Knowledge Graph (`graphify`)** | **Verified** | `graphify-out/graph.json` & `graphify-out/GRAPH_REPORT.md`: 82 files, 516 nodes, 1,570 edges, 34 communities, 0 import cycles. |
+| **Automated Unit, Security & DB Tests (`pytest`)** | **Verified (38 passed, 0 failed, 0 skipped)** | `$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -v` (2.32s against live PostgreSQL 17 on `:55432`). |
+| **Live End-to-End Multi-Agent & Submission Workflow** | **Verified** | `artifacts/live-agents.json` (Session `0984bafd-b8e5-4fbc-a0de-9ecc43b6f203`, Task `7a583b91-6adf-4527-a0b6-eaf13d603c5f`): Attempt 1 (`TEXT`) rejected (`changes_requested`, `revision_count=1`); Attempt 3 (`PDF`, 2 pages, 2,403 chars via PyMuPDF) passed QA (`06ea75de-0148-4d8c-b2b2-2a443b8c64db`) & approved by Senior (`3c288c19-e4c1-48f7-bde9-99d351638ac7`) $\rightarrow$ Task `completed`, Evaluation `81b8908b-2453-4cbe-84da-22672e8ec22f` (`aggregate = 94.2`), 6 `SkillProfile` rows updated. |
+| **Live Senior Agent Voice Streaming & GPU TTS Synthesis** | **Verified** | `artifacts/tts-verification.json` & `artifacts/senior-voice.wav` (Request `9c1a6288-6860-4b81-8730-5569d3ff8b4e`, `role="senior"`, `channel="voice"`): 24 kHz mono WAV, `25.16 s` audio synthesized in `5.747 s` (`RTF = 0.228`, `2,294 MB` peak VRAM on RTX 4060). |
+| **Human Microphone Capture & LiveKit Room Listening** | **Unverified (Requires Human Operator)** | Requires a human user with a physical microphone and speakers joining the LiveKit room `workplace-<SESSION_ID>`. Never claim human listening verification until performed by a human. |
+
+---
+
+## 5. Exact Local Startup & Verification Commands
+
+```powershell
+# 1. Start PostgreSQL 17 container (127.0.0.1:55432)
+docker compose up -d postgres
+
+# 2. Apply Alembic migrations (head = 0002)
+.\.venv\Scripts\python.exe -m alembic upgrade head
+
+# 3. Seed company, real GitHub project manifests, and validated scenarios
+.\.venv\Scripts\python.exe -m scripts.seed_database
+
+# 4. Create a developer user and copy the printed bearer token
+.\.venv\Scripts\python.exe -m scripts.create_user --name "Developer"
+
+# 5. Start FastAPI backend (http://127.0.0.1:8000 | Swagger: http://127.0.0.1:8000/docs)
+.\scripts\start_backend.ps1
+
+# 6. Start durable background workflow worker (in a second terminal)
+.\.venv\Scripts\python.exe -m scripts.worker
+
+# 7. Run automated test suite & linter
+$env:RUN_DATABASE_TESTS='1'
+.\.venv\Scripts\python.exe -m pytest -v
+python -m ruff check core services agents database api sandbox scripts voice tests main.py
+
+# 8. Refresh Graphify after code edits
+graphify update .
+```
+
+---
+
+## 6. Next Implementation Priorities for Incoming Agents
+
+1. **Teammate Specialized Agent Replacements**:
+   - **Mohamed Mahmoud (`agents/client/`)**, **Salma (`agents/pm/`)**, **Ali (`agents/senior/`)**, and **Ziad (`agents/qa/`)** can enrich their internal role packages (e.g., custom multi-step subgraphs or domain rubrics) while preserving `agents/<role>/entrypoint.py`.
+2. **Frontend Integration**:
+   - Connect the team's web frontend to the verified FastAPI endpoints (`/projects`, `/scenarios`, `/sessions`, `/agents/{role}/chat`, `/agents/{role}/stream`, `/tasks/{task_id}/submissions/text`, `/tasks/{task_id}/submissions/pdf`, `/submissions/{submission_id}/qa`, `/submissions/{submission_id}/review`, `/tasks/{task_id}/evaluation`, `/voice/token`).
+3. **Human LiveKit Microphone & Playout Check**:
+   - Run `.\scripts\start_voice.ps1` with a valid `VOICE_SESSION_ID` and `VOICE_USER_TOKEN` and perform a live microphone-to-LiveKit-to-VoiceTut listening check.
+4. **Additional Scenario Authoring**:
+   - Author and validate scenarios for `miguelgrinberg/microblog` and `fastapi/full-stack-fastapi-template` (already imported in PostgreSQL `projects`).
+

@@ -1,0 +1,2 @@
+-e .[test]
+defusedxml>=0.7,<1
