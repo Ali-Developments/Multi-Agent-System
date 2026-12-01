@@ -78,3 +78,11 @@
   - Browser joined `workplace-377fea31-f16a-411a-aeca-f6fb2948fd22-senior` (`Mode: dynamic_room_routing:senior`) with live worker `AW_AUpiKNJ9UrtD` (`Connected`, `1 remote participant connected`), screenshot `artifacts/frontend/voice-connected.png`.
 - **Responsive Multi-Viewport Verification (`1920x1080`, `1440x900`, `768x1024`, `390x844`)**:
   - 20 route/viewport screenshots (`{workspace,projects,chat,performance,voice}-{1920,1440,768,390}.png`) verified with `scrollWidth <= innerWidth`, `0` browser errors, and `0` API errors.
+
+## Client Agent Role Pipeline (2026-12-01, `feature/client-agent`)
+
+| Component | Status | Evidence |
+|---|---|---|
+| Client pipeline (intent, grounding, proposals, voice) | **Unit-verified, live LLM unverified** | `agents/client/*`, `tests/test_client_agent.py` (17 passed, 5 skipped in a dependency-less workspace) |
+| Requirement-change approval & persistence | **Not implemented (shared)** | `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md` P1 |
+| Kickoff briefing persisted to chat history | **Not implemented (shared)** | P2 |

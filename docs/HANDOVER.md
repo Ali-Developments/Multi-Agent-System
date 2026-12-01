@@ -147,3 +147,10 @@ graphify update .
   - `pytest` (`RUN_DATABASE_TESTS=1`): **40 passed, 0 failed, 0 skipped**.
   - `ruff`: **All checks passed (0 errors)**.
   - Local Graphify (`graphify update .`): **169 files · 1,929 nodes · 4,336 edges · 125 communities** (`graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md`).
+
+## 8. Client Agent Checkpoint (2026-12-01, branch `feature/client-agent`)
+
+- `agents/client/` now runs its own bounded pipeline (see `docs/agents/CLIENT_AGENT.md`); public entrypoints, `ClientOutput`, permissions and orchestration are unchanged.
+- Verified in a cloud workspace without project dependencies: `tests/test_client_agent.py` 17 passed, 5 skipped (2 need SQLAlchemy, 3 need a live LLM key); entrypoint run checked with stubbed shared modules; ruff E/F/W clean on the new files.
+- **Must still run on the team machine**: `$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -v`, `ruff check …`, `$env:RUN_LLM_TESTS='1'` live client tests, `python -m scripts.verify_agents`, and `graphify update .` (Graphify CLI was not available).
+- Shared follow-ups for Ali & Ziad: `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md` (P1 requirement-change approval workflow, P2 persist kickoff briefing, P3 scenario-authored changes, P4 export shared policy, P5 item-level requirement IDs).

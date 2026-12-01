@@ -167,3 +167,9 @@ When connected to Graphify Cloud MCP (`https://api.graphify.com/mcp`) for `Ali-D
   - Implemented dynamic 4-coworker LiveKit room routing (`workplace-<session_id>-<role>`) across `api/schemas.py`, `main.py`, `voice/conversation_bridge.py`, `voice/voice_engine.py`, `voice/livekit_worker.py`, and `frontend/src/components/voice/VoicePage.tsx`, verified live against `wss://<livekit-project>.livekit.cloud` (`voice-connected.png`, `1 remote participant connected`).
   - Added Recharts `BarChart` telemetry in `PerformancePage.tsx`, progress bar visualizations in `Assessment.tsx`, `manualChunks` in `frontend/vite.config.ts`, and fixed `768px` tablet grid/header responsiveness (`0` overflow across `1920`, `1440`, `768`, `390`).
   - Created `docs/FRONTEND_ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, `docs/FRONTEND_INTEGRATION.md`, `docs/UI_UX_AUDIT.md`, and `docs/SKILLS_USAGE.md`.
+
+## 10. Client Agent Milestone (2026-12-01, branch `feature/client-agent`)
+
+- Client Agent now uses `agents/client/pipeline.py` instead of `services.agent_runtime.stream_agent`; read `docs/agents/CLIENT_AGENT.md` before editing it.
+- `ProposedEvent(type="clarification")` from the client may carry `data.kind` = `open_question` or `requirement_change_proposal` (`status="proposed_pending_approval"`). They are not consumed yet; do not treat them as approved requirements.
+- Shared next steps are listed in `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md`.
