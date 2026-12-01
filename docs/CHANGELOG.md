@@ -4,6 +4,13 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 
 ---
 
+## [2026-12-01] — QA Agent: evidence-driven, fail-closed verification (Ziad, branch `feature/qa-agent`)
+- Added `agents/qa/validation.py` (deterministic criterion mapping, evidence/verdict rules, stale/version/extraction gates), rewrote `agents/qa/prompts.py`, wrapped `agents/qa/entrypoint.py` (public signatures unchanged).
+- Added `tests/test_qa_validation.py`; full suite 57 passed, 7 skipped (DB tests need `RUN_DATABASE_TESTS=1`). Spec: [`QA_AGENT.md`](QA_AGENT.md). Graphify not refreshed (CLI not installed on this machine).
+- Open shared-system items (orchestrator empty-findings pass, runner for direct submissions): see `QA_AGENT.md` section 9.
+
+---
+
 ## [2026-11-29] — Phase 3: Shared Coding Agent Memory, Graphify MCP Verification & Handover Finalization (Antigravity)
 - **Shared Agent Rules & Handover Protocol**:
   - Created [`AGENTS.md`](../AGENTS.md), [`.agents/rules/project_memory.md`](../.agents/rules/project_memory.md), and updated [`.agents/rules/graphify.md`](../.agents/rules/graphify.md).

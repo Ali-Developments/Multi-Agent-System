@@ -173,3 +173,9 @@ When connected to Graphify Cloud MCP (`https://api.graphify.com/mcp`) for `Ali-D
 - Client Agent now uses `agents/client/pipeline.py` instead of `services.agent_runtime.stream_agent`; read `docs/agents/CLIENT_AGENT.md` before editing it.
 - `ProposedEvent(type="clarification")` from the client may carry `data.kind` = `open_question` or `requirement_change_proposal` (`status="proposed_pending_approval"`). They are not consumed yet; do not treat them as approved requirements.
 - Shared next steps are listed in `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md`.
+
+## QA Agent evidence-driven verification (2026-12-01, branch `feature/qa-agent`)
+- `agents/qa/validation.py` deterministically validates every official QA review: one finding per approved criterion, no `executed_test`/`automated_execution` without a runner report, `user_reported`/`llm_assessment` cannot support `met`, stale attempt / requirement mismatch / insufficient or partial extraction cannot pass, empty-findings `passed` is impossible. `entrypoint.py` wraps the shared tool loop; signatures unchanged. Spec: [`QA_AGENT.md`](QA_AGENT.md).
+- Verified: `pytest` 57 passed, 7 skipped (DB tests need `RUN_DATABASE_TESTS=1`, not run here); `ruff` clean on `agents/qa` and the new test file. Not verified: live LLM behavior, prompt-injection resistance, voice output.
+- Graphify 0.9.123 (`graphifyy` on PyPI) refreshed: 3,711 nodes · 6,402 edges · 296 communities (scan now includes `.agents/skills` and `frontend/`; earlier counts above are historical).
+- Open shared items for the architecture leads: remove the orchestrator's empty-findings `passed` branch; define artifact format, isolation model and runner-report plumbing before executing direct submissions. See `QA_AGENT.md` section 9.
