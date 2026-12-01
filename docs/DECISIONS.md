@@ -75,3 +75,6 @@ This document records the authoritative architectural decisions for the **Agenti
   1. Acquire a transaction-level PostgreSQL advisory lock (`pg_try_advisory_xact_lock(:key)` in `services/event_service.py::execute_event`) hashed from `event_key` before claiming any `Event` row.
   2. Route LiveKit voice rooms by `workplace-<session_uuid>-<role>` (`POST /voice/token` with `role: Literal["client", "pm", "senior", "qa"]`), parse the room name in `VoiceEngine.for_room(room_name)` (`voice/voice_engine.py`), share a single process-wide `_SHARED_TTS_WORKER` GPU singleton across all roles, and authenticate internal worker-to-API SSE calls using HMAC-SHA256 (`LIVEKIT_API_SECRET`) via `POST /voice/internal/stream` and `POST /voice/internal/delivery/{request_id}`.
 - **Consequences**: Zero duplicate workflow runs under concurrent API/worker polling, and instant browser switching across all four Arabic-speaking AI coworkers over a single persistent RTX 4060 VoiceTut worker.
+
+## QA validation is deterministic and fail-closed (2026-12-01)
+Decision: QA output is post-validated in `agents/qa/validation.py` (inside role ownership) rather than trusting the model or editing the shared orchestrator. Validation may only lower a verdict, status or evidence type. Rationale and rules: `docs/QA_AGENT.md`.
