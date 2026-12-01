@@ -3,6 +3,7 @@
   "project_id": "5c266f38-f9d3-532a-8cdf-ef459dce4c76",
   "base_commit_sha": "811910ccf6eeb84a76bf5fdd8ce36800737edf22",
   "scenario_version": 1,
+  "ticket_key": "TINY-2",
   "source_provenance": {
     "kind": "team_authored",
     "source_url": "https://github.com/msiemens/tinydb/blob/811910ccf6eeb84a76bf5fdd8ce36800737edf22/tinydb/operations.py"

@@ -67,3 +67,18 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 - One LLM decision call (intent, answer status, requirement refs, reply, optional change proposal) + at most one repair call + deterministic guards: authorized requirement IDs only, kickoff covers every approved item, no code, no "requirement updated" claims, voice-safe spoken text.
 - Change proposals and open questions are emitted as existing `ProposedEvent(type="clarification")` records; no shared contract, permission, orchestrator or schema changes.
 - Added `tests/test_client_agent.py` (19 deterministic tests + 3 opt-in live LLM tests), `docs/agents/CLIENT_AGENT.md` rewrite and `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md`.
+
+## [2026-12-01] Frontend redesign steps 1-2 (branch `feature/frontend-redesign`, PR #3)
+- **Step 1 (frontend only)**: Blueprint design tokens (light and dark by `data-theme`), app shell (left nav, top bar, team strip), basic components and placeholder pages. Old `frontend/src` visuals deleted; `lib/api.ts` and `types/api.ts` kept.
+- **Step 2, backend**: GitHub App sign-in (`api/github_auth.py`: `GET /auth/github/status|login|callback`), tickets and per-ticket setup (`api/tickets.py`: `GET /tickets`, `GET /tickets/{id}`, `GET|POST /tickets/{id}/setup`), `services/github_app.py` (installation-token client: repo from template, collaborator invite and check). Alembic `0003_github_tickets` adds `users.github_id`, `scenarios.template_repository` and `learner_repositories`. New settings in `core/config.py` and `.env.example`; new dependency `PyJWT[crypto]`. Tests: `tests/test_github_tickets.py` (13, GitHub mocked, real PostgreSQL).
+- **Step 2, frontend**: `/sign-in`, `/auth/complete`, `/tickets`, `/tickets/:id/setup`, real account data in the top bar and Profile.
+
+## [2026-12-01] Frontend redesign pass 2 (branch `feature/frontend-redesign`, PR #3)
+- Rebuilt the shell: the team moved into the sidebar with the account and sign-out; the top bar shows the current ticket; the full-width team strip is gone.
+- New pages: landing (`/`), first-run onboarding (`/welcome`, once per account), My work (`/home`), real Performance (from `/users/me/evaluations`), Profile, Not found.
+- Jira-style tickets: issue keys (`ticket_key` in `data/scenarios/*.json`, returned as `key` by `/tickets`), type icons, list and board views, a details sidebar and breadcrumb on the ticket page. Statuses stay icon plus text (DESIGN.md bans pills).
+- New `TitleBlock` component (the drawing title block) for ticket facts.
+
+## [2026-12-01] Landing rebuilt and agents de-personified (branch `feature/frontend-redesign`, PR #3)
+- The product no longer names or shows the four role agents; it describes AI-powered help and review (`frontend/src/lib/capabilities.ts`). Agents page and sidebar list removed; `/team` redirects to `/home`. PRODUCT.md, DESIGN.md and the plan doc corrected: Mohamed Mahmoud, Salma, Ali and Ziad own the agents, they are not agent names.
+- New landing (`/`): the hero is a learner's diff on TINY-1 marked up like a drawing, with numbered callouts for a failed hidden test, a level-2 hint and review on hold; then a scroll-linked walk through the five review gates, a struck-out list of what the AI never does, the three real projects, and a closing call to action.

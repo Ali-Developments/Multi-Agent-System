@@ -1,20 +1,27 @@
 <!doctype html>
-<html lang="en" class="dark" style="color-scheme: dark;">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0A0D12" />
-    <title>Nile Software Systems — Virtual Engineering Workplace</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="theme-color" content="#eef1f4" />
+    <title>DevSim AI</title>
+    <script>
+      // Set the theme before first paint: stored choice, else the system preference.
+      (function () {
+        var theme = "light";
+        try {
+          var stored = localStorage.getItem("devsim-theme");
+          if (stored === "light" || stored === "dark") theme = stored;
+          else if (window.matchMedia("(prefers-color-scheme: dark)").matches) theme = "dark";
+        } catch (e) {}
+        document.documentElement.setAttribute("data-theme", theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#0b1220" : "#eef1f4");
+      })();
+    </script>
   </head>
-  <body class="bg-[#0A0D12] text-[#F1F5F9] antialiased selection:bg-[#22C55E]/25 selection:text-[#F1F5F9]">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

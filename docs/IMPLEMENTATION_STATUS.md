@@ -92,3 +92,7 @@
 - Verified: `pytest` 57 passed, 7 skipped (DB tests need `RUN_DATABASE_TESTS=1`, not run here); `ruff` clean on `agents/qa` and the new test file. Not verified: live LLM behavior, prompt-injection resistance, voice output.
 - Graphify 0.9.123 (`graphifyy` on PyPI) refreshed: 3,711 nodes · 6,402 edges · 296 communities (scan now includes `.agents/skills` and `frontend/`; earlier counts above are historical).
 - Open shared items for the architecture leads: remove the orchestrator's empty-findings `passed` branch; define artifact format, isolation model and runner-report plumbing before executing direct submissions. See `QA_AGENT.md` section 9.
+
+## Frontend redesign steps 1-2 (2026-12-01, branch `feature/frontend-redesign`)
+- **Verified**: `npm run build` (tsc and vite), 77 pytest tests with `RUN_DATABASE_TESTS=1` (13 new in `tests/test_github_tickets.py`, GitHub mocked with `httpx.MockTransport`), Alembic `0003` upgrade on a fresh PostgreSQL, and browser checks at 1440, 768 and 390 wide in both themes (no horizontal overflow, focus visible, contrast at AA by script).
+- **Not verified**: any call to real GitHub (no App id, key, installation or org was available), so sign-in, repo generation and the collaborator check are only tested against mocks. The pending, accepted and failed setup screens were checked in the browser with a patched `fetch`, not a live GitHub. Scenarios stay `draft` until `scripts/validate_scenario.py` produces artifacts, so a fresh database shows an empty ticket list.

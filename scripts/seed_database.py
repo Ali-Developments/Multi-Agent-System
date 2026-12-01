@@ -73,6 +73,7 @@ def seed_scenarios():
             existing = db.get(Scenario, scenario_id)
             if existing:
                 existing.public_context = data
+                existing.template_repository = data.get("template_repository")
                 if validation_data and not existing.validation:
                     existing.validation = validation_data
                 if validation_data and existing.status == "draft":
@@ -86,6 +87,7 @@ def seed_scenarios():
                     version=data["scenario_version"],
                     status=initial_status,
                     public_context=data,
+                    template_repository=data.get("template_repository"),
                     validation=validation_data,
                 )
             )
