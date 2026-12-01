@@ -17,11 +17,15 @@ import type {
   UserProfile,
   VoiceTokenResponse,
 } from "../types/api";
+import type { Ticket, TicketSetup } from "../types/tickets";
 
 const STORAGE_TOKEN_KEY = "nile_workplace_bearer_token_v1";
 const STORAGE_SESSION_KEY = "nile_workplace_active_session_v1";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
+
+/** A full-page navigation, not a fetch: the browser leaves for GitHub and comes back signed in. */
+export const GITHUB_SIGN_IN_URL = `${API_BASE}/auth/github/login`;
 
 export function getStoredToken(): string {
   try {
@@ -133,6 +137,14 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(input),
     }),
+
+  githubSignInStatus: () =>
+    requestJson<{ sign_in_available: boolean }>("/auth/github/status", {}, ""),
+
+  listTickets: () => requestJson<Ticket[]>("/tickets"),
+  getTicketSetup: (ticketId: string) => requestJson<TicketSetup>(`/tickets/${ticketId}/setup`),
+  startTicketSetup: (ticketId: string) =>
+    requestJson<TicketSetup>(`/tickets/${ticketId}/setup`, { method: "POST" }),
 
   listProjects: () => requestJson<ProjectManifest[]>("/projects"),
   getProject: (projectId: string) => requestJson<ProjectManifest>(`/projects/${projectId}`),

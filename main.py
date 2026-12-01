@@ -31,6 +31,8 @@ from database.models import (
     User,
 )
 from api.auth import authenticated_user
+from api.github_auth import router as github_auth_router
+from api.tickets import router as tickets_router
 from api.schemas import (
     ChatInput,
     SessionInput,
@@ -69,6 +71,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(github_auth_router)
+app.include_router(tickets_router)
 registry = default_registry()
 agent_service = AgentService(registry)
 

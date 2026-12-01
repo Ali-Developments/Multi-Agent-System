@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
-from sqlalchemy import String, Text, ForeignKey, UniqueConstraint, DateTime, CheckConstraint
+from sqlalchemy import BigInteger, String, Text, ForeignKey, UniqueConstraint, DateTime, CheckConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -23,6 +23,8 @@ class User(Entity, Base):
     name: Mapped[str] = mapped_column(String(100))
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     github_login: Mapped[str | None] = mapped_column(String(100), nullable=True, default="")
+    # Set only by GitHub sign-in, so it is a verified identity (github_login alone can be self-declared).
+    github_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, unique=True)
     preferences: Mapped[dict] = mapped_column(JSONB, default=dict)
 
 
@@ -49,6 +51,8 @@ class Scenario(Entity, Base):
     status: Mapped[str] = mapped_column(String(30), default="draft")
     public_context: Mapped[dict] = mapped_column(JSONB)
     validation: Mapped[dict] = mapped_column(JSONB, default=dict)
+    # "owner/name" of our GitHub template repo holding the project with the bug already in it.
+    template_repository: Mapped[str | None] = mapped_column(String(200), nullable=True)
     __table_args__ = (UniqueConstraint("project_id", "title", "version"),)
 
 
@@ -68,6 +72,23 @@ class Session(Entity, Base):
     working_repository: Mapped[str | None] = mapped_column(String(200), nullable=True)
     repository_id: Mapped[int | None] = mapped_column(nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="active")
+
+
+class LearnerRepository(Entity, Base):
+    """A learner's own private repo for one ticket, created from the scenario's template."""
+
+    __tablename__ = "learner_repositories"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    scenario_id: Mapped[UUID] = mapped_column(ForeignKey("scenarios.id"))
+    full_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    github_repository_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="creating")
+    error: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    __table_args__ = (
+        UniqueConstraint("user_id", "scenario_id", name="uq_learner_repo_user_scenario"),
+        CheckConstraint("status IN ('creating','ready','failed')", name="ck_learner_repo_status"),
+    )
 
 
 class Requirement(Entity, Base):
