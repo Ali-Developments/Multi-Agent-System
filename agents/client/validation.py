@@ -6,9 +6,10 @@ plain text. None of this mutates shared state.
 """
 
 import re
-from core.contracts import ClientOutput, Evidence, ProposedEvent
+
 from agents.client.requirements import RequirementCatalog
 from agents.client.schemas import ClientDecision
+from core.contracts import ClientOutput, Evidence, ProposedEvent
 
 ARABIC = re.compile(r"[؀-ۿ]")
 FENCED_CODE = re.compile(r"```.*?(```|$)", re.DOTALL)

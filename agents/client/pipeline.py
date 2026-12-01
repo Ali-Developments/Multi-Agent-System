@@ -11,12 +11,14 @@ Client is still dispatched inside the shared LangGraph ``direct_graph`` / ``onbo
 import json
 import logging
 import traceback
+
 from pydantic import ValidationError
-from core.contracts import AgentResult, AgentStreamEvent
+
 from agents.client import prompts
 from agents.client.requirements import build_catalog, business_view
 from agents.client.schemas import ClientDecision
-from agents.client.validation import find_problems, finalize, language_for
+from agents.client.validation import finalize, find_problems, language_for
+from core.contracts import AgentResult, AgentStreamEvent
 
 log = logging.getLogger(__name__)
 HISTORY_LIMIT = 12
@@ -33,7 +35,7 @@ llm_factory = _default_llm
 
 
 def _messages(system: str, human: str):
-    from langchain_core.messages import SystemMessage, HumanMessage
+    from langchain_core.messages import HumanMessage, SystemMessage
 
     return [SystemMessage(content=system), HumanMessage(content=human)]
 

@@ -7,6 +7,7 @@ code then validates it and maps it onto the shared, unchanged ``ClientOutput`` c
 """
 
 from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 Intent = Literal[
