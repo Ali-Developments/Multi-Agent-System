@@ -61,3 +61,9 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 - **Documentation & Graphify Refresh**:
   - Created `docs/FRONTEND_ARCHITECTURE.md`, `docs/DESIGN_SYSTEM.md`, `docs/FRONTEND_INTEGRATION.md`, `docs/UI_UX_AUDIT.md`, and `docs/SKILLS_USAGE.md`.
   - Refreshed `graphify-out/graph.json` (**169 files · 1,929 nodes · 4,336 edges · 125 communities**) and verified **40 passing `pytest` tests** and **0 `ruff` errors**.
+
+## [2026-12-01] — Client Agent Role Pipeline (branch `feature/client-agent`, owner Mohamed Mahmoud)
+- Replaced the Client's use of the generic `stream_agent` with a bounded role pipeline inside `agents/client/` (`pipeline.py`, `schemas.py`, `requirements.py`, `validation.py`, expanded `prompts.py`); `entrypoint.py` signatures unchanged.
+- One LLM decision call (intent, answer status, requirement refs, reply, optional change proposal) + at most one repair call + deterministic guards: authorized requirement IDs only, kickoff covers every approved item, no code, no "requirement updated" claims, voice-safe spoken text.
+- Change proposals and open questions are emitted as existing `ProposedEvent(type="clarification")` records; no shared contract, permission, orchestrator or schema changes.
+- Added `tests/test_client_agent.py` (19 deterministic tests + 3 opt-in live LLM tests), `docs/agents/CLIENT_AGENT.md` rewrite and `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md`.
