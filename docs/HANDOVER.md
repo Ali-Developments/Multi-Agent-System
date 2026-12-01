@@ -152,5 +152,6 @@ graphify update .
 
 - `agents/client/` now runs its own bounded pipeline (see `docs/agents/CLIENT_AGENT.md`); public entrypoints, `ClientOutput`, permissions and orchestration are unchanged.
 - Verified in a cloud workspace without project dependencies: `tests/test_client_agent.py` 17 passed, 5 skipped (2 need SQLAlchemy, 3 need a live LLM key); entrypoint run checked with stubbed shared modules; ruff E/F/W clean on the new files.
-- **Must still run on the team machine**: `$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -v`, `ruff check …`, `$env:RUN_LLM_TESTS='1'` live client tests, `python -m scripts.verify_agents`, and `graphify update .` (Graphify CLI was not available).
+- Re-verified on Mohamed's Windows machine with PostgreSQL 17 (Docker): 57 passed, 3 skipped (live LLM), 2 failed (`test_real_github_projects_and_scenarios_seeded`, `test_direct_text_and_pdf_submissions_and_security_controls`) because a fresh clone has no `artifacts/scenario-*.json`, so no scenario is `available`. Not related to the Client Agent.
+- **Still to run on the team machine**: `$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -v`, `ruff check …`, `$env:RUN_LLM_TESTS='1'` live client tests, `python -m scripts.verify_agents`, and `graphify update .` (Graphify CLI was not available).
 - Shared follow-ups for Ali & Ziad: `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md` (P1 requirement-change approval workflow, P2 persist kickoff briefing, P3 scenario-authored changes, P4 export shared policy, P5 item-level requirement IDs).

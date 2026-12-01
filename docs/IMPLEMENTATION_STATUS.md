@@ -83,6 +83,6 @@
 
 | Component | Status | Evidence |
 |---|---|---|
-| Client pipeline (intent, grounding, proposals, voice) | **Unit-verified, live LLM unverified** | `agents/client/*`, `tests/test_client_agent.py` (17 passed, 5 skipped in a dependency-less workspace) |
+| Client pipeline (intent, grounding, proposals, voice) | **Verified (deterministic), live LLM unverified** | `agents/client/*`, `tests/test_client_agent.py`: 19 passed, 3 live-LLM skipped on Windows + PostgreSQL 17 (2026-12-01). Full suite: 57 passed, 3 skipped, 2 failed only because `artifacts/scenario-*.json` validation evidence (gitignored, produced by `scripts/validate_scenario.py`) is absent on a fresh machine, so seeded scenarios stay `draft`. |
 | Requirement-change approval & persistence | **Not implemented (shared)** | `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md` P1 |
 | Kickoff briefing persisted to chat history | **Not implemented (shared)** | P2 |
