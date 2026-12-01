@@ -78,3 +78,9 @@
   - Browser joined `workplace-377fea31-f16a-411a-aeca-f6fb2948fd22-senior` (`Mode: dynamic_room_routing:senior`) with live worker `AW_AUpiKNJ9UrtD` (`Connected`, `1 remote participant connected`), screenshot `artifacts/frontend/voice-connected.png`.
 - **Responsive Multi-Viewport Verification (`1920x1080`, `1440x900`, `768x1024`, `390x844`)**:
   - 20 route/viewport screenshots (`{workspace,projects,chat,performance,voice}-{1920,1440,768,390}.png`) verified with `scrollWidth <= innerWidth`, `0` browser errors, and `0` API errors.
+
+## QA Agent evidence-driven verification (2026-12-01, branch `feature/qa-agent`)
+- `agents/qa/validation.py` deterministically validates every official QA review: one finding per approved criterion, no `executed_test`/`automated_execution` without a runner report, `user_reported`/`llm_assessment` cannot support `met`, stale attempt / requirement mismatch / insufficient or partial extraction cannot pass, empty-findings `passed` is impossible. `entrypoint.py` wraps the shared tool loop; signatures unchanged. Spec: [`QA_AGENT.md`](QA_AGENT.md).
+- Verified: `pytest` 57 passed, 7 skipped (DB tests need `RUN_DATABASE_TESTS=1`, not run here); `ruff` clean on `agents/qa` and the new test file. Not verified: live LLM behavior, prompt-injection resistance, voice output.
+- Graphify 0.9.123 (`graphifyy` on PyPI) refreshed: 3,711 nodes · 6,402 edges · 296 communities (scan now includes `.agents/skills` and `frontend/`; earlier counts above are historical).
+- Open shared items for the architecture leads: remove the orchestrator's empty-findings `passed` branch; define artifact format, isolation model and runner-report plumbing before executing direct submissions. See `QA_AGENT.md` section 9.
