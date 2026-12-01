@@ -79,6 +79,14 @@
 - **Responsive Multi-Viewport Verification (`1920x1080`, `1440x900`, `768x1024`, `390x844`)**:
   - 20 route/viewport screenshots (`{workspace,projects,chat,performance,voice}-{1920,1440,768,390}.png`) verified with `scrollWidth <= innerWidth`, `0` browser errors, and `0` API errors.
 
+## Client Agent Role Pipeline (2026-12-01, `feature/client-agent`)
+
+| Component | Status | Evidence |
+|---|---|---|
+| Client pipeline (intent, grounding, proposals, voice) | **Verified (deterministic + live Groq LLM)** | `agents/client/*`, `tests/test_client_agent.py`: 22/22 passed on Windows incl. 3 live `openai/gpt-oss-20b` tests (text clarification, implementation request, Egyptian Arabic voice) (2026-12-01). Full suite: 57 passed, 3 skipped, 2 failed only because `artifacts/scenario-*.json` validation evidence (gitignored, produced by `scripts/validate_scenario.py`) is absent on a fresh machine, so seeded scenarios stay `draft`. |
+| Requirement-change approval & persistence | **Not implemented (shared)** | `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md` P1 |
+| Kickoff briefing persisted to chat history | **Not implemented (shared)** | P2 |
+
 ## QA Agent evidence-driven verification (2026-12-01, branch `feature/qa-agent`)
 - `agents/qa/validation.py` deterministically validates every official QA review: one finding per approved criterion, no `executed_test`/`automated_execution` without a runner report, `user_reported`/`llm_assessment` cannot support `met`, stale attempt / requirement mismatch / insufficient or partial extraction cannot pass, empty-findings `passed` is impossible. `entrypoint.py` wraps the shared tool loop; signatures unchanged. Spec: [`QA_AGENT.md`](QA_AGENT.md).
 - Verified: `pytest` 57 passed, 7 skipped (DB tests need `RUN_DATABASE_TESTS=1`, not run here); `ruff` clean on `agents/qa` and the new test file. Not verified: live LLM behavior, prompt-injection resistance, voice output.

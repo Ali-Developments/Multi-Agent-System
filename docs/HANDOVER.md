@@ -148,6 +148,14 @@ graphify update .
   - `ruff`: **All checks passed (0 errors)**.
   - Local Graphify (`graphify update .`): **169 files · 1,929 nodes · 4,336 edges · 125 communities** (`graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md`).
 
+## 8. Client Agent Checkpoint (2026-12-01, branch `feature/client-agent`)
+
+- `agents/client/` now runs its own bounded pipeline (see `docs/agents/CLIENT_AGENT.md`); public entrypoints, `ClientOutput`, permissions and orchestration are unchanged.
+- Verified in a cloud workspace without project dependencies: `tests/test_client_agent.py` 17 passed, 5 skipped (2 need SQLAlchemy, 3 need a live LLM key); entrypoint run checked with stubbed shared modules; ruff E/F/W clean on the new files.
+- Re-verified on Mohamed's Windows machine with PostgreSQL 17 (Docker): 57 passed, 3 skipped (live LLM; later run separately: `tests/test_client_agent.py` 22/22 passed with a real Groq key), 2 failed (`test_real_github_projects_and_scenarios_seeded`, `test_direct_text_and_pdf_submissions_and_security_controls`) because a fresh clone has no `artifacts/scenario-*.json`, so no scenario is `available`. Not related to the Client Agent.
+- **Still to run on the team machine**: `$env:RUN_DATABASE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest -v`, `ruff check …`, `$env:RUN_LLM_TESTS='1'` live client tests, `python -m scripts.verify_agents`, and `graphify update .` (Graphify CLI was not available).
+- Shared follow-ups for Ali & Ziad: `docs/agents/CLIENT_AGENT_SHARED_PROPOSALS.md` (P1 requirement-change approval workflow, P2 persist kickoff briefing, P3 scenario-authored changes, P4 export shared policy, P5 item-level requirement IDs).
+
 ## QA Agent evidence-driven verification (2026-12-01, branch `feature/qa-agent`)
 - `agents/qa/validation.py` deterministically validates every official QA review: one finding per approved criterion, no `executed_test`/`automated_execution` without a runner report, `user_reported`/`llm_assessment` cannot support `met`, stale attempt / requirement mismatch / insufficient or partial extraction cannot pass, empty-findings `passed` is impossible. `entrypoint.py` wraps the shared tool loop; signatures unchanged. Spec: [`QA_AGENT.md`](QA_AGENT.md).
 - Verified: `pytest` 57 passed, 7 skipped (DB tests need `RUN_DATABASE_TESTS=1`, not run here); `ruff` clean on `agents/qa` and the new test file. Not verified: live LLM behavior, prompt-injection resistance, voice output.
