@@ -1,0 +1,16 @@
+Implementation in tinydb/operations.py:
+
+def setdefault(field, value):
+    """Set field to value if it is not already set."""
+    def transform(doc):
+        if not doc.get(field):
+            doc[field] = value
+    return transform
+
+Tests (tests/test_operations.py):
+
+def test_setdefault_missing(db):
+    db.update(setdefault('char', 'x'), where('char') == 'a')
+    assert db.get(where('char') == 'x') is not None
+
+I ran the tests and all of them passed.

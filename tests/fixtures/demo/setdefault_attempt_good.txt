@@ -1,0 +1,55 @@
+Implementation in tinydb/operations.py (same closure style and type annotations as delete/add/subtract/set):
+
+def setdefault(field: str, value: Any) -> Callable[[MutableMapping], None]:
+    """
+    Set a given field to ``value`` only if the field is absent.
+
+    Existing values, including falsy ones such as None, 0, False and "", are preserved.
+    """
+    def transform(doc: MutableMapping):
+        if field not in doc:
+            doc[field] = value
+
+    return transform
+
+Why `field not in doc` and not `doc.get(field)`: a falsy-but-present value such as None or False must be preserved (AC2), so only key absence may trigger initialization. The transform mutates the document in place and touches no other key (AC1, AC3). `Any`, `Callable` and `MutableMapping` are already imported at the top of the module.
+
+Tests added to tests/test_operations.py (they reuse the existing `db` fixture from tests/conftest.py):
+
+import pytest
+
+from tinydb import where
+from tinydb.operations import set, setdefault
+
+
+def test_setdefault_initializes_missing_field(db):
+    db.update(setdefault('new', 5), where('char') == 'a')
+    assert db.get(where('char') == 'a')['new'] == 5
+
+
+@pytest.mark.parametrize('default', [None, False, 0, ''])
+def test_setdefault_initializes_missing_field_with_falsy_default(db, default):
+    db.update(setdefault('new', default), where('char') == 'a')
+    doc = db.get(where('char') == 'a')
+    assert 'new' in doc and doc['new'] == default
+
+
+def test_setdefault_preserves_existing_value(db):
+    db.update(setdefault('int', 99), where('char') == 'a')
+    assert db.get(where('char') == 'a')['int'] == 1
+
+
+@pytest.mark.parametrize('existing', [None, False, 0, ''])
+def test_setdefault_preserves_falsy_values(db, existing):
+    db.update(set('flag', existing), where('char') == 'a')
+    db.update(setdefault('flag', 'default'), where('char') == 'a')
+    assert db.get(where('char') == 'a')['flag'] == existing
+
+
+def test_setdefault_leaves_unrelated_fields(db):
+    before = dict(db.get(where('char') == 'a'))
+    db.update(setdefault('new', 1), where('char') == 'a')
+    after = db.get(where('char') == 'a')
+    assert {k: v for k, v in after.items() if k != 'new'} == before
+
+I have not attached execution output; please treat the tests as a test plan for review.
