@@ -4,7 +4,17 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 
 ---
 
-## [2026-12-06] — Project Manager Agent Fail-Closed QA/Senior Hardening & Doc Reconciliation (uncommitted on branch `feature/pm-agent`)
+## [2026-12-06] — Project Manager Agent Helper Deduplication & PostgreSQL Integration Verification (branch `feature/pm-agent`)
+- **Behavior-Preserving Clean-Code Refactor (`d0b2f81` in `agents/pm/planning.py`, `agents/pm/validation.py`)**:
+  - Removed dead unused `NEGATION_RE`, consolidated review-claim eligibility and evidence extraction helpers (`_review_claims_eligible`, `_completed_chat_without_report`, `_senior_review_approved`, `_evidence_from_frame`), and decomposed `finalize()` and `build_pm_frame()` into focused helpers (`_finalize_reply_fallbacks`, `_finalize_task_title`, `_build_proposed_events`, `_indexed_requirement_items`, `_task_requirement_context`, `_merge_submission_snapshot`, `_trim_submission_for_prompt`) without changing any runtime behavior, invariants, or public/test APIs.
+- **PostgreSQL Integration & Full-Suite Verification**:
+  - Verified Alembic `0003 (head)` (`alembic upgrade head` exit `0`) and all `20` PostgreSQL integration tests (`tests/test_database_integration.py` [6], `tests/test_github_tickets.py` [13], `tests/test_workflow_lock.py` [1]) against local **PostgreSQL 19.0** (`127.0.0.1:55432/workplace`, seeded scenarios activated in the disposable test DB).
+  - Full repository `pytest` (`RUN_DATABASE_TESTS=1`): **`309 passed, 6 skipped`** (`0` failed, `0` collection errors); `ruff` clean (`0` errors); PM+voice `217 passed, 3 skipped`.
+  - **Remaining Unverified Locally**: Live LLM (`RUN_LLM_TESTS=1`: `6` skipped across `test_pm_agent.py` [3] and `test_client_agent.py` [3]) and Live VoiceTut playback.
+
+---
+
+## [2026-12-06] — Project Manager Agent Fail-Closed QA/Senior Hardening & Doc Reconciliation (branch `feature/pm-agent`)
 - **QA/Senior -> PM Fail-Closed Hardening (`services/agent_services.py`, `agents/pm/planning.py`, `agents/pm/validation.py`)**:
   - Propagated `TestRun.result` `"attempt_number"` and `"requirement_version"` (when present) into `AgentServices.reports()["qa"]`, and validated QA attempt/version mismatches in `_classify_review_state` (including `attempt_number=0`) while preserving compatibility with legacy fixtures omitting those fields.
   - Added strict `qa_pass_has_evidence()` gating across `_classify_review_state` and `_completion_forbidden`: fails closed (`insufficient_evidence`) on non-automated/criterion `"passed"` reports lacking findings/positive criteria or containing malformed/partial counts, non-list findings, or non-`met` findings, while preserving genuine automated sandbox test runs (`tests - skipped > 0`, `failures == 0`, `errors == 0`).
