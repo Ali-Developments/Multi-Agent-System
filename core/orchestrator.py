@@ -1,10 +1,11 @@
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 import hashlib
+import logging
 from pathlib import Path
 from sqlalchemy import select
 from langgraph.graph import StateGraph, START, END
 from core.state import WorkplaceState
-from core.contracts import AgentRequest
+from core.contracts import AgentRequest, AgentResult, PMOutput
 from core.policies import completion_allowed, validate_task_transition
 from core.config import settings
 from database.connection import transaction
@@ -19,12 +20,89 @@ from database.models import (
     Scenario,
     SkillProfile,
     PrivateArtifact,
+    Message,
     now,
 )
 from services.agent_services import AgentServices
 from services.github_service import GitHub
 from services.evaluation_service import assess
 from sandbox.runner import Runner
+
+log = logging.getLogger(__name__)
+
+
+def pm_kickoff_request_id(session_id: UUID) -> UUID:
+    """Return a deterministic request_id for a session's PM onboarding kickoff message."""
+    return uuid5(session_id, "pm:session_created")
+
+
+def _pm_debrief_request_id(submission_id: UUID) -> UUID:
+    """Return a deterministic request_id for a submission's PM debrief message."""
+    return uuid5(submission_id, "pm:submission_review")
+
+
+def _get_pm_system_message(session_id: UUID, request_id: UUID) -> Message | None:
+    with transaction() as db:
+        return db.scalar(
+            select(Message).where(
+                Message.session_id == session_id,
+                Message.request_id == request_id,
+                Message.agent_role == "pm",
+                Message.sender == "assistant",
+            )
+        )
+
+
+def _save_pm_system_message(session_id: UUID, request_id: UUID, content: str) -> None:
+    with transaction() as db:
+        already_saved = db.scalar(
+            select(Message).where(
+                Message.request_id == request_id,
+                Message.sender == "assistant",
+            )
+        )
+        if already_saved is None:
+            db.add(
+                Message(
+                    session_id=session_id,
+                    request_id=request_id,
+                    conversation_id=session_id,
+                    agent_role="pm",
+                    sender="assistant",
+                    channel="system",
+                    content=content,
+                    delivery_status="generated",
+                )
+            )
+
+
+async def _run_pm_debrief(session_id: UUID, task_id: UUID, submission_id: UUID, registry) -> tuple[str, str | None]:
+    """Invoke PM for submission review once and persist a single session debrief message."""
+    debrief_request_id = _pm_debrief_request_id(submission_id)
+    existing = _get_pm_system_message(session_id, debrief_request_id)
+    if existing is not None:
+        return "success", existing.content
+
+    try:
+        pm_result = await workflow_agent(
+            "pm",
+            session_id,
+            registry,
+            task_id=task_id,
+            submission_id=submission_id,
+            request_id=debrief_request_id,
+            message="Synthesize the QA and Senior review outcomes and communicate the resulting task status to the developer.",
+        )
+    except Exception as exc:  # noqa: BLE001 - Preserve authoritative QA/Senior outcome cleanly
+        log.warning("PM submission_review debrief failed: %s", type(exc).__name__)
+        return "error", None
+
+    if pm_result.status != "success" or not (pm_result.reply or "").strip():
+        log.warning("PM submission_review debrief returned unsuccessful or empty output")
+        return "error", None
+
+    _save_pm_system_message(session_id, debrief_request_id, pm_result.reply)
+    return "success", pm_result.reply
 
 
 def direct_graph(request, services, registry):
@@ -52,11 +130,12 @@ async def workflow_agent(
     submission_id=None,
     event="submission_review",
     message="Perform your role for this authorized workflow event.",
+    request_id=None,
 ):
     with transaction() as db:
         session = db.get(Session, session_id)
     request = AgentRequest(
-        request_id=uuid4(),
+        request_id=request_id or uuid4(),
         session_id=session.id,
         user_id=session.user_id,
         target_agent=role,
@@ -77,8 +156,38 @@ async def workflow_agent(
 
 
 async def onboard(session_id, registry):
+    """Run Client and PM onboarding once and persist PM's kickoff message idempotently."""
+    kickoff_request_id = pm_kickoff_request_id(session_id)
+    with transaction() as db:
+        existing_task = db.scalar(select(Task).where(Task.session_id == session_id))
+    existing_msg = _get_pm_system_message(session_id, kickoff_request_id)
+    if existing_task is not None and existing_msg is not None:
+        priority = existing_task.priority if existing_task.priority in ("low", "normal", "high") else "normal"
+        output = PMOutput(
+            reply=existing_msg.content,
+            task_title=existing_task.title,
+            priority=priority,
+        )
+        return AgentResult(
+            request_id=kickoff_request_id,
+            agent_role="pm",
+            status="success",
+            reply=output.reply,
+            structured_data=output.model_dump(mode="json"),
+        )
+
     await workflow_agent("client", session_id, registry, event="session_created")
-    return await workflow_agent("pm", session_id, registry, event="session_created")
+    pm_result = await workflow_agent(
+        "pm",
+        session_id,
+        registry,
+        event="session_created",
+        request_id=kickoff_request_id,
+    )
+    if pm_result.status != "success" or not (pm_result.reply or "").strip():
+        raise RuntimeError(pm_result.error or "PM onboarding produced an empty reply")
+    _save_pm_system_message(session_id, kickoff_request_id, pm_result.reply)
+    return pm_result
 
 
 def submission_graph(registry):
@@ -263,18 +372,21 @@ def submission_graph(registry):
 
     async def transition(state):
         sub, task, session, _ = load(state)
+        session_id = session.id
+        task_id = task.id
+        submission_id = sub.id
         live_sha = sub.head_sha
         if sub.submission_type == "GITHUB_PR" and sub.repository and sub.pr_number:
             live = await GitHub(settings().github_token).pull_request(sub.repository, sub.pr_number)
             live_sha = live["head"]["sha"]
 
         with transaction() as db:
-            task = db.scalar(select(Task).where(Task.id == task.id).with_for_update())
-            db_sub = db.scalar(select(Submission).where(Submission.id == sub.id).with_for_update())
+            task = db.scalar(select(Task).where(Task.id == task_id).with_for_update())
+            db_sub = db.scalar(select(Submission).where(Submission.id == submission_id).with_for_update())
             req = db.get(Requirement, task.requirement_id)
-            qa_row = db.scalar(select(TestRun).where(TestRun.submission_id == sub.id))
-            review = db.scalar(select(Review).where(Review.submission_id == sub.id))
-            latest = task.latest_submission_id == sub.id
+            qa_row = db.scalar(select(TestRun).where(TestRun.submission_id == submission_id))
+            review = db.scalar(select(Review).where(Review.submission_id == submission_id))
+            latest = task.latest_submission_id == submission_id
             reviewed_attempt = (review.findings or {}).get("attempt_number", sub.attempt_number) if review else None
             tested_attempt = (qa_row.result or {}).get("attempt_number", sub.attempt_number) if qa_row else None
 
@@ -308,14 +420,14 @@ def submission_graph(registry):
                     task.revision_count += 1
                 task.status = target
 
-                evaluation = db.scalar(select(Evaluation).where(Evaluation.submission_id == sub.id))
+                evaluation = db.scalar(select(Evaluation).where(Evaluation.submission_id == submission_id))
                 if evaluation is None:
                     assessment = assess(qa_row, review, db_sub)
                     assessment["critical_gate_passed"] = approved
                     assessment["current_commit_verified"] = live_sha == sub.head_sha
                     assessment["evaluated_attempt_number"] = db_sub.attempt_number
                     assessment["evaluated_requirements_version"] = db_sub.requirements_version
-                    evaluation = Evaluation(task_id=task.id, submission_id=sub.id, assessment=assessment)
+                    evaluation = Evaluation(task_id=task.id, submission_id=submission_id, assessment=assessment)
                     db.add(evaluation)
                     db.flush()
                 else:
@@ -331,7 +443,7 @@ def submission_graph(registry):
                         )
                         evidence = {
                             "evaluation_id": str(evaluation.id),
-                            "submission_id": str(sub.id),
+                            "submission_id": str(submission_id),
                             "test_run_id": str(qa_row.id) if qa_row else None,
                             "review_id": str(review.id) if review else None,
                             "score": cat["score"],
@@ -349,15 +461,12 @@ def submission_graph(registry):
                                 )
                             )
 
-        await workflow_agent(
-            "pm",
-            session.id,
-            registry,
-            task_id=task.id,
-            submission_id=sub.id,
-            message="Synthesize the QA and Senior review outcomes and communicate the resulting task status to the developer.",
-        )
-        return {"next_action": "complete" if approved else "revision_or_blocked"}
+        pm_status, pm_reply = await _run_pm_debrief(session_id, task_id, submission_id, registry)
+        return {
+            "next_action": "complete" if approved else "revision_or_blocked",
+            "pm_status": pm_status,
+            "pm_reply": pm_reply,
+        }
 
     graph = StateGraph(WorkplaceState)
     graph.add_node("qa", qa)

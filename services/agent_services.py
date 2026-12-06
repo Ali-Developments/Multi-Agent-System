@@ -2,29 +2,40 @@
 import json
 from pathlib import Path
 from uuid import UUID
+
 from sqlalchemy import select
+
+from core.config import settings
+from core.permissions import require
 from database.connection import transaction
 from database.models import (
-    Session,
-    Project,
-    Scenario,
-    Requirement,
-    Task,
-    Message,
-    Submission,
-    TestRun,
-    Review,
     Company,
+    Message,
+    Project,
+    Requirement,
+    Review,
+    Scenario,
+    Session,
+    Submission,
+    Task,
+    TestRun,
 )
-from core.permissions import require
-from core.config import settings
 from services.github_service import GitHub
+
+MAX_ATTEMPT_HISTORY = 10
 
 
 def owned_session(db, session_id, user_id):
     row = db.get(Session, session_id)
     if row is None or row.user_id != user_id:
         raise PermissionError("Session not found")
+    return row
+
+
+def owned_task(db, task_id, session_id):
+    row = db.get(Task, task_id)
+    if row is None or row.session_id != session_id:
+        raise PermissionError("Task scope mismatch")
     return row
 
 
@@ -40,9 +51,7 @@ class AgentServices:
             if request.scenario_id and session.scenario_id != request.scenario_id:
                 raise PermissionError("Scenario scope mismatch")
             if request.task_id:
-                task = db.get(Task, request.task_id)
-                if task is None or task.session_id != session.id:
-                    raise PermissionError("Task scope mismatch")
+                owned_task(db, request.task_id, session.id)
             self.session = session
             self.project = db.get(Project, session.project_id)
 
@@ -63,7 +72,11 @@ class AgentServices:
                 .where(Requirement.session_id == self.session.id)
                 .order_by(Requirement.version)
             ).all()
-            tasks = db.scalars(select(Task).where(Task.session_id == self.session.id)).all()
+            tasks = db.scalars(
+                select(Task)
+                .where(Task.session_id == self.session.id)
+                .order_by(Task.created_at, Task.id)
+            ).all()
             company = db.get(Company, self.project.company_id) if self.project.company_id else None
             self.cite("scenario", scenario.id)
             for req in reqs:
@@ -77,7 +90,9 @@ class AgentServices:
                 "tasks": [
                     {
                         "id": str(t.id),
+                        "requirement_id": str(t.requirement_id) if t.requirement_id else None,
                         "title": t.title,
+                        "priority": t.priority,
                         "status": t.status,
                         "revision_count": t.revision_count,
                         "latest_submission_id": str(t.latest_submission_id) if t.latest_submission_id else None,
@@ -145,10 +160,63 @@ class AgentServices:
         with transaction() as db:
             qa = db.scalar(select(TestRun).where(TestRun.submission_id == sub.id))
             review = db.scalar(select(Review).where(Review.submission_id == sub.id))
+            task_subs = db.scalars(
+                select(Submission)
+                .where(Submission.task_id == sub.task_id)
+                .order_by(Submission.attempt_number.asc(), Submission.created_at.asc(), Submission.id.asc())
+            ).all()
+            recent_subs = task_subs[-MAX_ATTEMPT_HISTORY:]
+            recent_ids = [item.id for item in recent_subs]
+            qa_by_sub = (
+                {
+                    row.submission_id: row
+                    for row in db.scalars(select(TestRun).where(TestRun.submission_id.in_(recent_ids))).all()
+                }
+                if recent_ids
+                else {}
+            )
+            review_by_sub = (
+                {
+                    row.submission_id: row
+                    for row in db.scalars(select(Review).where(Review.submission_id.in_(recent_ids))).all()
+                }
+                if recent_ids
+                else {}
+            )
+            attempt_history = [
+                {
+                    "submission_id": str(item.id),
+                    "attempt_number": item.attempt_number,
+                    "submission_type": item.submission_type,
+                    "requirements_version": item.requirements_version,
+                    "extraction_status": item.extraction_status,
+                    "status": item.status,
+                    "qa_status": qa_by_sub[item.id].status if item.id in qa_by_sub else None,
+                    "senior_verdict": review_by_sub[item.id].verdict if item.id in review_by_sub else None,
+                    "submitted_at": item.submitted_at.isoformat() if item.submitted_at else None,
+                }
+                for item in recent_subs
+            ]
             if qa:
                 self.cite("test_run", qa.id, sub.head_sha)
             if review:
                 self.cite("review", review.id, sub.head_sha)
+            qa_result = (qa.result if isinstance(qa.result, dict) else {}) if qa else {}
+            qa_payload = None
+            if qa:
+                qa_payload = {
+                    "status": qa.status,
+                    "counts": qa_result.get("counts", {}),
+                    "verdict": qa_result.get("verdict", qa.status),
+                    "evaluation_methods": qa_result.get("evaluation_methods", []),
+                    "findings": qa_result.get("findings", []),
+                    "explanation": qa_result.get("explanation"),
+                }
+                if qa_result.get("attempt_number") is not None:
+                    qa_payload["attempt_number"] = qa_result.get("attempt_number")
+                if qa_result.get("requirement_version") is not None:
+                    qa_payload["requirement_version"] = qa_result.get("requirement_version")
+
             return {
                 "submission": {
                     "id": str(sub.id),
@@ -158,19 +226,9 @@ class AgentServices:
                     "extraction_status": sub.extraction_status,
                     "status": sub.status,
                 },
-                "qa": (
-                    {
-                        "status": qa.status,
-                        "counts": qa.result.get("counts", {}),
-                        "verdict": qa.result.get("verdict", qa.status),
-                        "evaluation_methods": qa.result.get("evaluation_methods", []),
-                        "findings": qa.result.get("findings", []),
-                        "explanation": qa.result.get("explanation"),
-                    }
-                    if qa
-                    else None
-                ),
+                "qa": qa_payload,
                 "review": review.findings if review else None,
+                "attempt_history": attempt_history,
             }
 
     def snapshot(self):

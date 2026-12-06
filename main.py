@@ -12,7 +12,7 @@ from sqlalchemy import select, text
 from core.config import settings
 from core.contracts import AgentRequest, Role
 from core.registry import default_registry
-from core.orchestrator import onboard
+from core.orchestrator import onboard, pm_kickoff_request_id
 from database.connection import transaction
 from database.models import (
     Company,
@@ -45,7 +45,7 @@ from api.schemas import (
     RegisterUserInput,
     UpdateUserPreferencesInput,
 )
-from services.agent_services import owned_session
+from services.agent_services import owned_session, owned_task
 from services.agent_service import AgentService
 from services.event_service import execute_event, WorkflowBusy
 from services.github_service import GitHub
@@ -268,12 +268,32 @@ async def run_session_onboarding(session_id: UUID, user=Depends(authenticated_us
         owned_session(db, session_id, user.id)
         existing_task = db.scalar(select(Task).where(Task.session_id == session_id))
         if existing_task:
-            return {
-                "session_id": session_id,
-                "status": "already_onboarded",
-                "task_id": existing_task.id,
-                "task_title": existing_task.title,
-            }
+            onboarding_event = db.scalar(
+                select(Event).where(Event.event_key == f"onboarding:{session_id}")
+            )
+            if onboarding_event is None or onboarding_event.status == "done":
+                kickoff_msg = db.scalar(
+                    select(Message).where(
+                        Message.session_id == session_id,
+                        Message.request_id == pm_kickoff_request_id(session_id),
+                        Message.agent_role == "pm",
+                        Message.sender == "assistant",
+                    )
+                )
+                pm_reply = kickoff_msg.content if kickoff_msg else None
+                if (
+                    pm_reply is None
+                    and onboarding_event is not None
+                    and isinstance(onboarding_event.result, dict)
+                ):
+                    pm_reply = onboarding_event.result.get("reply") or None
+                return {
+                    "session_id": session_id,
+                    "status": "already_onboarded",
+                    "task_id": existing_task.id,
+                    "task_title": existing_task.title,
+                    "pm_reply": pm_reply,
+                }
     async def run_onboarding():
         return (await onboard(session_id, registry)).model_dump(mode="json")
 
@@ -285,7 +305,7 @@ async def run_session_onboarding(session_id: UUID, user=Depends(authenticated_us
             "status": "onboarded",
             "task_id": created_task.id if created_task else None,
             "task_title": created_task.title if created_task else None,
-            "pm_reply": pm_result.get("reply"),
+            "pm_reply": pm_result.get("reply") if isinstance(pm_result, dict) else None,
         }
 
 
@@ -437,11 +457,33 @@ def events(session_id: UUID, user=Depends(authenticated_user)):
         ]
 
 
+def _resolve_primary_task_id(db, session_id: UUID) -> UUID | None:
+    """Resolve a session's primary task: newest non-completed task, else newest task."""
+    tasks = db.scalars(
+        select(Task)
+        .where(Task.session_id == session_id)
+        .order_by(Task.created_at.desc(), Task.id.desc())
+    ).all()
+    if not tasks:
+        return None
+    for task in tasks:
+        if (task.status or "").lower() != "completed":
+            return task.id
+    return tasks[0].id
+
+
 def agent_request(role, body, user):
     with transaction() as db:
         session = owned_session(db, body.session_id, user.id)
+        if body.task_id is not None:
+            owned_task(db, body.task_id, session.id)
+            resolved_task_id = body.task_id
+        else:
+            resolved_task_id = _resolve_primary_task_id(db, session.id)
+    payload = body.model_dump()
+    payload["task_id"] = resolved_task_id
     return AgentRequest(
-        **body.model_dump(),
+        **payload,
         user_id=user.id,
         target_agent=role,
         project_id=session.project_id,
@@ -526,10 +568,14 @@ async def run_submission_processing(submission_id: UUID, user=Depends(authentica
     with transaction() as db:
         updated_sub = db.get(Submission, sub.id)
         updated_task = db.get(Task, sub.task_id)
+        pm_status = outcome.get("pm_status") if isinstance(outcome, dict) else None
+        pm_reply = outcome.get("pm_reply") if isinstance(outcome, dict) else None
         return {
             "submission_id": sub.id,
             "submission_status": updated_sub.status if updated_sub else sub.status,
             "task_status": updated_task.status if updated_task else None,
+            "pm_status": pm_status,
+            "pm_reply": pm_reply,
             "workflow_outcome": outcome,
         }
 
@@ -782,7 +828,7 @@ async def voice_internal_stream(body: VoiceRelayChatInput, request: Request):
         session = db.get(Session, body.session_id)
         if not session:
             raise HTTPException(404, "Session not found")
-        primary_task = db.scalar(select(Task).where(Task.session_id == session.id))
+        primary_task_id = _resolve_primary_task_id(db, session.id)
         req = AgentRequest(
             request_id=body.request_id,
             session_id=session.id,
@@ -790,7 +836,7 @@ async def voice_internal_stream(body: VoiceRelayChatInput, request: Request):
             target_agent=body.role,
             project_id=session.project_id,
             scenario_id=session.scenario_id,
-            task_id=primary_task.id if primary_task else None,
+            task_id=primary_task_id,
             conversation_id=body.conversation_id,
             channel="voice",
             event_type="user_message",
