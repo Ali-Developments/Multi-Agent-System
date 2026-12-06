@@ -90,6 +90,18 @@ def _select_active_task(
     )
 
 
+def _indexed_requirement_items(
+    texts: list[str],
+    prefix: str,
+    requirement_id: str | None,
+    version: int | None,
+) -> list[dict[str, Any]]:
+    return [
+        {"ref": f"{prefix}{i}", "text": text, "requirement_id": requirement_id, "version": version}
+        for i, text in enumerate(texts, start=1)
+    ]
+
+
 def _analyze_requirements(
     requirement_rows: list[dict[str, Any]],
     scenario: dict[str, Any],
@@ -117,14 +129,8 @@ def _analyze_requirements(
 
     # Fall back to scenario public_context only if the Requirement row is populated via standard flow
     # (never fabricate requirements if both row arrays are empty).
-    req_items = [
-        {"ref": f"R{i}", "text": text, "requirement_id": latest_id, "version": latest_ver}
-        for i, text in enumerate(req_texts, start=1)
-    ]
-    ac_items = [
-        {"ref": f"AC{i}", "text": text, "requirement_id": latest_id, "version": latest_ver}
-        for i, text in enumerate(ac_texts, start=1)
-    ]
+    req_items = _indexed_requirement_items(req_texts, "R", latest_id, latest_ver)
+    ac_items = _indexed_requirement_items(ac_texts, "AC", latest_id, latest_ver)
 
     version_changes: list[str] = []
     if len(rows) > 1:
@@ -434,23 +440,10 @@ def _blocker_signals(
     return observed, blocker, coworker
 
 
-def build_pm_frame(request: AgentRequest, services: Any) -> tuple[PMFrame, list[dict[str, Any]]]:
-    """Retrieve authorized context, history, and reports to build a deterministic PMFrame."""
-    context = services.context()
-    history = services.history()
-
-    company = context.get("company") or {}
-    company_policies = dict(company.get("policies") or {}) if isinstance(company, dict) else {}
-    scenario = context.get("scenario") or {}
-    project = context.get("project") or {}
-    raw_reqs = context.get("requirements") or []
-    raw_tasks = context.get("tasks") or []
-
-    req_info = _analyze_requirements(raw_reqs, scenario)
-
-    active_task = _select_active_task(raw_tasks, request.task_id)
-
-    task_status = str(active_task.get("status")).lower() if active_task and active_task.get("status") else None
+def _task_requirement_context(
+    active_task: dict[str, Any] | None,
+    raw_reqs: list[dict[str, Any]],
+) -> tuple[Priority | None, str | None, int | None, list[dict[str, Any]], list[dict[str, Any]]]:
     raw_priority = (
         str(active_task.get("priority")).strip().lower()
         if active_task and active_task.get("priority") is not None
@@ -474,14 +467,90 @@ def build_pm_frame(request: AgentRequest, services: Any) -> tuple[PMFrame, list[
         else None
     )
     linked_req_content = (linked_req_row.get("content") or {}) if linked_req_row else {}
-    task_requirements = [
-        {"ref": f"R{i}", "text": text, "requirement_id": persisted_requirement_id, "version": persisted_requirement_version}
-        for i, text in enumerate(_as_list(linked_req_content.get("requirements")), start=1)
-    ]
-    task_acceptance_criteria = [
-        {"ref": f"AC{i}", "text": text, "requirement_id": persisted_requirement_id, "version": persisted_requirement_version}
-        for i, text in enumerate(_as_list(linked_req_content.get("acceptance_criteria")), start=1)
-    ]
+    task_requirements = _indexed_requirement_items(
+        _as_list(linked_req_content.get("requirements")),
+        "R",
+        persisted_requirement_id,
+        persisted_requirement_version,
+    )
+    task_acceptance_criteria = _indexed_requirement_items(
+        _as_list(linked_req_content.get("acceptance_criteria")),
+        "AC",
+        persisted_requirement_id,
+        persisted_requirement_version,
+    )
+    return (
+        persisted_priority,
+        persisted_requirement_id,
+        persisted_requirement_version,
+        task_requirements,
+        task_acceptance_criteria,
+    )
+
+
+def _merge_submission_snapshot(
+    reports: dict[str, Any],
+    sub_content: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not reports.get("submission") and not sub_content:
+        return None
+    base = dict(reports.get("submission") or {})
+    if sub_content:
+        meta = sub_content.get("extraction_metadata") or {}
+        base.update(
+            {
+                "id": base.get("id") or sub_content.get("submission_id"),
+                "submission_type": sub_content.get("submission_type") or base.get("submission_type"),
+                "attempt_number": sub_content.get("attempt_number", base.get("attempt_number")),
+                "requirements_version": sub_content.get("requirements_version", base.get("requirements_version")),
+                "extraction_status": sub_content.get("extraction_status") or base.get("extraction_status"),
+                "status": sub_content.get("status") or base.get("status"),
+                "extraction_metadata": meta,
+                "page_count": meta.get("page_count"),
+                "total_characters": meta.get("total_characters", len(sub_content.get("content") or "")),
+                "has_unverified_visuals": meta.get("has_unverified_visuals", False),
+            }
+        )
+    return base
+
+
+def _trim_submission_for_prompt(merged_sub: dict[str, Any] | None) -> dict[str, Any] | None:
+    if merged_sub is None:
+        return None
+    prompt_sub = {k: v for k, v in merged_sub.items() if k != "extraction_metadata"}
+    if merged_sub.get("extraction_metadata"):
+        prompt_sub["page_count"] = merged_sub["extraction_metadata"].get("page_count")
+        prompt_sub["total_characters"] = merged_sub["extraction_metadata"].get("total_characters")
+        prompt_sub["has_unverified_visuals"] = merged_sub["extraction_metadata"].get(
+            "has_unverified_visuals", False
+        )
+    return prompt_sub
+
+
+def build_pm_frame(request: AgentRequest, services: Any) -> tuple[PMFrame, list[dict[str, Any]]]:
+    """Retrieve authorized context, history, and reports to build a deterministic PMFrame."""
+    context = services.context()
+    history = services.history()
+
+    company = context.get("company") or {}
+    company_policies = dict(company.get("policies") or {}) if isinstance(company, dict) else {}
+    scenario = context.get("scenario") or {}
+    project = context.get("project") or {}
+    raw_reqs = context.get("requirements") or []
+    raw_tasks = context.get("tasks") or []
+
+    req_info = _analyze_requirements(raw_reqs, scenario)
+
+    active_task = _select_active_task(raw_tasks, request.task_id)
+
+    task_status = str(active_task.get("status")).lower() if active_task and active_task.get("status") else None
+    (
+        persisted_priority,
+        persisted_requirement_id,
+        persisted_requirement_version,
+        task_requirements,
+        task_acceptance_criteria,
+    ) = _task_requirement_context(active_task, raw_reqs)
     revision_count = int(active_task.get("revision_count") or 0) if active_task else 0
 
     task_already_exists = request.event_type == "session_created" and len(raw_tasks) > 0
@@ -498,28 +567,7 @@ def build_pm_frame(request: AgentRequest, services: Any) -> tuple[PMFrame, list[
         ):
             sub_content = services.submission_content()
 
-    merged_sub: dict[str, Any] | None = None
-    if reports.get("submission") or sub_content:
-        base = dict(reports.get("submission") or {})
-        if sub_content:
-            meta = sub_content.get("extraction_metadata") or {}
-            base.update(
-                {
-                    "id": base.get("id") or sub_content.get("submission_id"),
-                    "submission_type": sub_content.get("submission_type") or base.get("submission_type"),
-                    "attempt_number": sub_content.get("attempt_number", base.get("attempt_number")),
-                    "requirements_version": sub_content.get(
-                        "requirements_version", base.get("requirements_version")
-                    ),
-                    "extraction_status": sub_content.get("extraction_status") or base.get("extraction_status"),
-                    "status": sub_content.get("status") or base.get("status"),
-                    "extraction_metadata": meta,
-                    "page_count": meta.get("page_count"),
-                    "total_characters": meta.get("total_characters", len(sub_content.get("content") or "")),
-                    "has_unverified_visuals": meta.get("has_unverified_visuals", False),
-                }
-            )
-        merged_sub = base
+    merged_sub = _merge_submission_snapshot(reports, sub_content)
 
     reports_unavailable_reason: str | None = None
     if (
@@ -590,15 +638,7 @@ def build_pm_frame(request: AgentRequest, services: Any) -> tuple[PMFrame, list[
     )
 
     # Strip raw extraction_metadata.pages blob once unverified_pages is extracted to keep prompt lean
-    prompt_sub = None
-    if merged_sub is not None:
-        prompt_sub = {k: v for k, v in merged_sub.items() if k != "extraction_metadata"}
-        if merged_sub.get("extraction_metadata"):
-            prompt_sub["page_count"] = merged_sub["extraction_metadata"].get("page_count")
-            prompt_sub["total_characters"] = merged_sub["extraction_metadata"].get("total_characters")
-            prompt_sub["has_unverified_visuals"] = merged_sub["extraction_metadata"].get(
-                "has_unverified_visuals", False
-            )
+    prompt_sub = _trim_submission_for_prompt(merged_sub)
 
     frame = PMFrame(
         request_id=str(request.request_id),

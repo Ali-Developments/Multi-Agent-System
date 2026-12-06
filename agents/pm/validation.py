@@ -55,11 +55,6 @@ COMPLETION_PHRASE_RE = re.compile(
     r"|(?<![\u0621-\u064A])و?تمت\s+الموافقة\s+على\s+(?:المهمة|التاسك)",
     re.IGNORECASE,
 )
-NEGATION_RE = re.compile(
-    r"\b(not|n't|incomplete|remains|pending|still|cannot|can't|never|until|before|unless|blocked)\b"
-    r"|مش|لسه|لم|غير|ماتقبلتش|ماخلصتش|مكتملتش",
-    re.IGNORECASE,
-)
 _CLAUSE_NEGATION_RE = re.compile(
     rf"(?:{_NEGATED_AUX_OR_ADV}|\bno\b|\bneither\b|\bnor\b)"
     r"|(?<![\u0621-\u064A])(?:مش|لسه|لم|لن|ما|لا|غير|بدون|ليس|ليست)(?![\u0621-\u064A])",
@@ -456,58 +451,60 @@ def qa_pass_has_evidence(qa_report: dict | None) -> bool:
     return has_positive_criteria_counts
 
 
-def _qa_genuinely_passed(frame: PMFrame) -> bool:
-    """Return True only when retrieved state establishes QA passed the active attempt/version."""
+def _review_claims_eligible(frame: PMFrame) -> bool:
     if frame.event_type == "session_created":
         return False
     if frame.stale_submission or frame.requirement_version_mismatch:
         return False
     extraction = str((frame.submission or {}).get("extraction_status") or "").lower()
-    if extraction in ("insufficient_extraction", "partial_extraction"):
+    return extraction not in ("insufficient_extraction", "partial_extraction")
+
+
+def _completed_chat_without_report(frame: PMFrame) -> bool:
+    return (
+        frame.event_type == "user_message"
+        and frame.task_status in ("completed", "approved")
+        and not frame.reports_unavailable_reason
+    )
+
+
+def _senior_review_approved(senior_review: dict | None) -> bool:
+    return bool(
+        isinstance(senior_review, dict)
+        and senior_review
+        and str(senior_review.get("verdict") or "").lower() == "approved"
+    )
+
+
+def _qa_genuinely_passed(frame: PMFrame) -> bool:
+    """Return True only when retrieved state establishes QA passed the active attempt/version."""
+    if not _review_claims_eligible(frame):
         return False
     if frame.qa_report is not None:
         return qa_pass_has_evidence(frame.qa_report)
-    if frame.event_type == "user_message" and frame.task_status in ("completed", "approved"):
-        return not frame.reports_unavailable_reason
-    return False
+    return _completed_chat_without_report(frame)
 
 
 def _senior_genuinely_approved(frame: PMFrame) -> bool:
     """Return True only when retrieved state establishes Senior Engineer approved the active submission."""
-    if frame.event_type == "session_created":
+    if not _review_claims_eligible(frame):
         return False
-    if frame.stale_submission or frame.requirement_version_mismatch:
-        return False
-    extraction = str((frame.submission or {}).get("extraction_status") or "").lower()
-    if extraction in ("insufficient_extraction", "partial_extraction"):
-        return False
-    if isinstance(frame.senior_review, dict) and frame.senior_review:
-        return str(frame.senior_review.get("verdict") or "").lower() == "approved"
     if frame.senior_review is not None:
-        return False
-    if frame.event_type == "user_message" and frame.task_status in ("completed", "approved"):
-        return not frame.reports_unavailable_reason
-    return False
+        return _senior_review_approved(frame.senior_review)
+    return _completed_chat_without_report(frame)
 
 
 def _completion_forbidden(frame: PMFrame) -> bool:
-    if frame.event_type == "session_created":
+    if not _review_claims_eligible(frame):
         return True
     if not frame.completion_gate_passed or frame.review_outcome != "completed":
         return True
-    if frame.stale_submission or frame.requirement_version_mismatch:
-        return True
     if frame.qa_report is not None and not qa_pass_has_evidence(frame.qa_report):
         return True
-    senior_dict = frame.senior_review if isinstance(frame.senior_review, dict) else {}
-    if frame.senior_review is not None and (
-        not senior_dict or str(senior_dict.get("verdict") or "").lower() != "approved"
-    ):
+    if frame.senior_review is not None and not _senior_review_approved(frame.senior_review):
         return True
     if frame.event_type == "submission_review":
-        qa_passed = qa_pass_has_evidence(frame.qa_report)
-        senior_approved = bool(senior_dict and str(senior_dict.get("verdict") or "").lower() == "approved")
-        return not (qa_passed and senior_approved)
+        return not (qa_pass_has_evidence(frame.qa_report) and _senior_review_approved(frame.senior_review))
     if frame.event_type == "user_message":
         return frame.task_status not in ("completed", "approved")
     return True
@@ -603,15 +600,13 @@ def _build_missing_requirements_reply(frame: PMFrame) -> str:
     )
 
 
+def _evidence_from_frame(frame: PMFrame) -> list[Evidence]:
+    return [Evidence(**e) for e in frame.allowed_evidence]
+
+
 def missing_requirements_outcome(frame: PMFrame) -> tuple[PMOutput, list[ProposedEvent]]:
     """Deterministic fail-closed response when onboarding lacks approved requirements."""
     reply = _build_missing_requirements_reply(frame)
-    allowed = {(e["kind"], e["reference"], e.get("commit_sha")) for e in frame.allowed_evidence}
-    evidence = [
-        Evidence(**e)
-        for e in frame.allowed_evidence
-        if (e["kind"], e["reference"], e.get("commit_sha")) in allowed
-    ]
     events = [
         ProposedEvent(
             type="clarification",
@@ -624,7 +619,7 @@ def missing_requirements_outcome(frame: PMFrame) -> tuple[PMOutput, list[Propose
             },
         )
     ]
-    output = PMOutput(reply=reply, evidence=evidence, task_title=None, priority="normal")
+    output = PMOutput(reply=reply, evidence=_evidence_from_frame(frame), task_title=None, priority="normal")
     return output, events
 
 
@@ -660,40 +655,13 @@ def _voice_egyptian_fallback(frame: PMFrame) -> str:
     return to_spoken(" ".join(parts))
 
 
-def finalize(decision: PMDecision, frame: PMFrame) -> tuple[PMOutput, list[ProposedEvent]]:
-    """Apply hard deterministic invariants and map ``PMDecision`` onto ``PMOutput``."""
-    if has_reasoning_tags(decision.reply) or has_reasoning_tags(decision.task_title or ""):
-        raise ValueError("Reasoning in public output")
-
-    reply, code_removed = strip_code(decision.reply)
-
-    if _completion_forbidden(frame):
-        reply, overclaimed = _strip_matching_sentences(reply, _has_completion_overclaim)
-    else:
-        overclaimed = False
-
-    if not _qa_genuinely_passed(frame):
-        reply, qa_overclaimed = _strip_matching_sentences(reply, _has_qa_pass_claim)
-    else:
-        qa_overclaimed = False
-
-    if not _senior_genuinely_approved(frame):
-        reply, senior_overclaimed = _strip_matching_sentences(reply, _has_senior_approval_claim)
-    else:
-        senior_overclaimed = False
-
-    if not frame.deadlines_supported:
-        reply, _ = _strip_matching_sentences(reply, _has_deadline_promise)
-
-    if not frame.progress_metrics_supported:
-        reply, _ = _strip_matching_sentences(reply, _has_progress_percentage)
-
-    reply, _ = _strip_matching_sentences(reply, _has_persisted_mutation)
-    reply, _ = _strip_matching_sentences(reply, _has_fabricated_handoff)
-
-    if frame.hidden_suite_name and frame.hidden_suite_name in reply:
-        reply = reply.replace(frame.hidden_suite_name, "[internal-suite]")
-
+def _finalize_reply_fallbacks(
+    reply: str,
+    frame: PMFrame,
+    *,
+    code_removed: bool,
+    overclaimed_or_empty: bool,
+) -> str:
     had_arabic_content = bool(ARABIC_RE.search(reply))
     if code_removed:
         if frame.channel == "voice" and not had_arabic_content:
@@ -704,7 +672,7 @@ def finalize(decision: PMDecision, frame: PMFrame) -> tuple[PMOutput, list[Propo
 
     if frame.channel == "voice" and (not reply.strip() or not had_arabic_content):
         reply = _voice_egyptian_fallback(frame)
-    elif overclaimed or qa_overclaimed or senior_overclaimed or not reply.strip():
+    elif overclaimed_or_empty or not reply.strip():
         lang = "ar" if frame.channel == "voice" or frame.language == "ar" else "en"
         banner = STATUS_BANNER[lang].get(frame.review_outcome, STATUS_BANNER[lang]["not_applicable"])
         if (
@@ -722,32 +690,27 @@ def finalize(decision: PMDecision, frame: PMFrame) -> tuple[PMOutput, list[Propo
         reply = to_spoken(reply)
         if not reply or not ARABIC_RE.search(reply):
             reply = _voice_egyptian_fallback(frame)
+    return reply
 
-    task_title: str | None = None
-    if frame.event_type == "session_created" and not frame.missing_requirements:
-        if frame.task_already_exists_for_onboarding and frame.active_task:
-            task_title = str(frame.active_task.get("title") or "").strip()[:300] or None
-        else:
-            candidate = (decision.task_title or "").strip()
-            if len(candidate) >= 5 and candidate.lower() not in GENERIC_TITLES:
-                task_title = candidate[:300]
-            elif frame.scenario_title:
-                fallback_title = frame.scenario_title.strip()
-                if len(fallback_title) >= 5 and fallback_title.lower() not in GENERIC_TITLES:
-                    task_title = fallback_title[:300]
 
-    priority = decision.priority if decision.priority in ("low", "normal", "high") else frame.suggested_priority
+def _finalize_task_title(decision: PMDecision, frame: PMFrame) -> str | None:
+    if frame.event_type != "session_created" or frame.missing_requirements:
+        return None
+    if frame.task_already_exists_for_onboarding and frame.active_task:
+        return str(frame.active_task.get("title") or "").strip()[:300] or None
+    candidate = (decision.task_title or "").strip()
+    if len(candidate) >= 5 and candidate.lower() not in GENERIC_TITLES:
+        return candidate[:300]
+    if frame.scenario_title:
+        fallback_title = frame.scenario_title.strip()
+        if len(fallback_title) >= 5 and fallback_title.lower() not in GENERIC_TITLES:
+            return fallback_title[:300]
+    return None
 
-    allowed = {(e["kind"], e["reference"], e.get("commit_sha")) for e in frame.allowed_evidence}
-    evidence = [
-        Evidence(**e)
-        for e in frame.allowed_evidence
-        if (e["kind"], e["reference"], e.get("commit_sha")) in allowed
-    ]
 
-    events: list[ProposedEvent] = []
+def _build_proposed_events(decision: PMDecision, frame: PMFrame) -> list[ProposedEvent]:
     if frame.event_type == "session_created" and decision.ambiguities_for_client:
-        events.append(
+        return [
             ProposedEvent(
                 type="clarification",
                 data={
@@ -758,9 +721,9 @@ def finalize(decision: PMDecision, frame: PMFrame) -> tuple[PMOutput, list[Propo
                     "questions": decision.ambiguities_for_client[:5],
                 },
             )
-        )
-    elif decision.blocker_type == "unclear_requirement" and decision.recommended_coworker == "client":
-        events.append(
+        ]
+    if decision.blocker_type == "unclear_requirement" and decision.recommended_coworker == "client":
+        return [
             ProposedEvent(
                 type="clarification",
                 data={
@@ -771,14 +734,46 @@ def finalize(decision: PMDecision, frame: PMFrame) -> tuple[PMOutput, list[Propo
                     "blocker_type": decision.blocker_type,
                 },
             )
-        )
+        ]
+    return []
 
+
+def finalize(decision: PMDecision, frame: PMFrame) -> tuple[PMOutput, list[ProposedEvent]]:
+    """Apply hard deterministic invariants and map ``PMDecision`` onto ``PMOutput``."""
+    if has_reasoning_tags(decision.reply) or has_reasoning_tags(decision.task_title or ""):
+        raise ValueError("Reasoning in public output")
+
+    reply, code_removed = strip_code(decision.reply)
+    overclaimed = False
+    if _completion_forbidden(frame):
+        reply, hit = _strip_matching_sentences(reply, _has_completion_overclaim)
+        overclaimed = overclaimed or hit
+    if not _qa_genuinely_passed(frame):
+        reply, hit = _strip_matching_sentences(reply, _has_qa_pass_claim)
+        overclaimed = overclaimed or hit
+    if not _senior_genuinely_approved(frame):
+        reply, hit = _strip_matching_sentences(reply, _has_senior_approval_claim)
+        overclaimed = overclaimed or hit
+    if not frame.deadlines_supported:
+        reply, _ = _strip_matching_sentences(reply, _has_deadline_promise)
+    if not frame.progress_metrics_supported:
+        reply, _ = _strip_matching_sentences(reply, _has_progress_percentage)
+    reply, _ = _strip_matching_sentences(reply, _has_persisted_mutation)
+    reply, _ = _strip_matching_sentences(reply, _has_fabricated_handoff)
+
+    if frame.hidden_suite_name and frame.hidden_suite_name in reply:
+        reply = reply.replace(frame.hidden_suite_name, "[internal-suite]")
+
+    reply = _finalize_reply_fallbacks(
+        reply, frame, code_removed=code_removed, overclaimed_or_empty=overclaimed
+    )
+    priority = decision.priority if decision.priority in ("low", "normal", "high") else frame.suggested_priority
     output = PMOutput(
         reply=reply[:24000],
-        evidence=evidence,
-        task_title=task_title,
+        evidence=_evidence_from_frame(frame),
+        task_title=_finalize_task_title(decision, frame),
         priority=priority,
     )
     if has_reasoning_tags(output.reply) or has_reasoning_tags(output.task_title or ""):
         raise ValueError("Reasoning in public output")
-    return output, events
+    return output, _build_proposed_events(decision, frame)
