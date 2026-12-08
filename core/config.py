@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     submission_storage_dir: str = "artifacts/submissions"
     max_pdf_size_bytes: int = 10_485_760
     max_text_submission_length: int = 200_000
+    # QA asks about the code, then the learner discusses it with the senior, before the verdict.
+    interactive_review: bool = True
 
     @field_validator("database_url")
     @classmethod

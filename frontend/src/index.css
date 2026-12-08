@@ -3017,3 +3017,90 @@ code,
   block-size: 18px;
   color: var(--cobalt);
 }
+
+/* In-app workspace */
+.code-input {
+  min-block-size: 16rem;
+  resize: vertical;
+  font-family: var(--font-mono);
+}
+.agent-text {
+  overflow-wrap: anywhere;
+}
+.agent-text :is(h1, h2, h3) {
+  font-size: 1rem;
+  margin-block: var(--space-md) 4px;
+}
+.agent-text ul,
+.agent-text ol {
+  padding-inline-start: 1.25rem;
+}
+.agent-text pre {
+  overflow-x: auto;
+}
+.grow {
+  flex: 1;
+  inline-size: auto;
+}
+.unread-dot {
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  background: var(--role-qa);
+}
+.call {
+  position: fixed;
+  inset-block-end: 24px;
+  inset-inline-end: 24px;
+  z-index: 60;
+}
+.call-card {
+  min-inline-size: 240px;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--cobalt);
+  border-radius: var(--radius-md);
+}
+.call-ringing {
+  animation: call-ring 1.2s ease-in-out infinite;
+}
+@keyframes call-ring {
+  50% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--cobalt) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-ringing {
+    animation: none;
+  }
+}
+.toast {
+  position: fixed;
+  inset-block-end: 96px;
+  inset-inline-end: 24px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 12px 16px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--cobalt);
+  border-radius: var(--radius-md);
+}
+/* An open call card takes the corner, so the message popup moves above it. */
+body:has(.call-card) .toast {
+  inset-block-end: 232px;
+}
+
+.chat-log {
+  block-size: min(480px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 8px;
+}
+/* Messages keep their height; the box scrolls instead of squeezing them. */
+.chat-log > * {
+  flex-shrink: 0;
+}

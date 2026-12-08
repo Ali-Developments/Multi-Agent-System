@@ -12,7 +12,11 @@ __pycache__/
 *.egg-info/
 
 # Local Model Checkpoints, Logs, Runtime Artifacts & Audio
-models/
+models/*
+!models/voicetut_egyptian_tashkeel/
+models/voicetut_egyptian_tashkeel/*
+!models/voicetut_egyptian_tashkeel/inference.py
+!models/voicetut_egyptian_tashkeel/README.md
 logs/
 artifacts/
 private/

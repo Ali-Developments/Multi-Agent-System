@@ -110,6 +110,8 @@ def _resolve_owned_task_context(db, user, task_id: UUID):
     if not task:
         raise PermissionError("Task not found")
     session = owned_session(db, task.session_id, user.id)
+    if (task.status or "").lower() == "completed":
+        raise ValueError("This task is already completed")
     req = db.get(Requirement, task.requirement_id)
     if not req:
         raise ValueError("Task requirement not found")

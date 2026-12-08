@@ -743,7 +743,7 @@ def test_pm_fails_closed_when_orchestrator_records_empty_findings_qa_pass(handof
     raw_input = llm.prompts[0][1].content
     payload_json = json.loads(raw_input.split("\n\nReturn ONLY one valid JSON object")[0])
     sub_reviews = payload_json["authorized_context"]["submission_and_reviews"]
-    assert sub_reviews["review_outcome"] == "insufficient_evidence"
+    assert sub_reviews["review_outcome"] == "changes_requested"  # orchestrator now fails QA closed
     assert sub_reviews["completion_gate_passed"] is False
     assert sub_reviews["qa_report"]["attempt_number"] == 1
     assert sub_reviews["qa_report"]["requirement_version"] == 1

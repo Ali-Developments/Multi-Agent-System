@@ -79,10 +79,10 @@ class VoiceEngine:
         from voice_agent.tts_worker import VoiceTutWorkerClient
         from voice_agent.stt_adapter import EgyptianWhisperSTT
         from voice_agent.tts_adapter import create_streaming_voicetut_tts
-        from voice_agent.config import TTS_SPEAKER, TTS_NUM_STEPS, TTS_GUIDANCE_SCALE
+        from voice_agent.config import TTS_NUM_STEPS, TTS_GUIDANCE_SCALE
 
         profile = PROFILES[self.bridge.role]
-        if (TTS_SPEAKER, TTS_NUM_STEPS, TTS_GUIDANCE_SCALE) != ("Abdelrahman", 32, 2.0):
+        if (TTS_NUM_STEPS, TTS_GUIDANCE_SCALE) != (32, 2.0):
             raise RuntimeError("Voice configuration differs from the approved profile")
         if self.shared_worker:
             if _SHARED_TTS_WORKER is None:
@@ -90,6 +90,8 @@ class VoiceEngine:
                     speaker=profile["speaker"], num_step=profile["num_step"]
                 )
                 _SHARED_TTS_WORKER.start_and_load()
+            # The model is shared; the voice is chosen per call.
+            _SHARED_TTS_WORKER.speaker = profile["speaker"]
             self.worker = _SHARED_TTS_WORKER
         elif self.worker is None:
             self.worker = VoiceTutWorkerClient(

@@ -4,6 +4,27 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 
 ---
 
+## Voice model files (2026-12-08)
+- Added `models/voicetut_egyptian_tashkeel/inference.py` and `scripts/download_model.py` from `Ali-Developments/Arabic-Voice-Agent` (78bf99e), with its pinned requirements (`requirements-voice.txt`, `requirements-tts.txt`).
+- `.gitignore` now tracks only the model code; weights, venv and outputs stay ignored.
+- Ticket page has a "Voice call" button (`components/VoiceCall.tsx`) to call any of the four agents through LiveKit.
+- Each agent has its own voice: Client Omar, PM Asmaa, Senior Abdelrahman, QA Yasmin.
+- Worker fixes: the reply was skipped because the session had no LLM; the agent now leaves the room on hang-up.
+- After a submission QA "calls": it asks the questions aloud and grades the spoken answers (`services/voice_interview.py`); the senior calls once the discussion opens.
+- Chat replies answer what was said instead of reciting review reports (`services/agent_runtime.py`, senior and QA).
+- `/voice/token` reads the LiveKit keys from `.env`; voice turns share the text chat history.
+- Added `scripts/voice_setup.sh` (Linux GPU setup + one test sentence). Verified on a Tesla T4 (one test sentence). The full call has not been tested yet.
+
+## Demo workspace (2026-12-08, branch `feature/demo-finalize`, merges `feature/pm-agent`)
+- Frontend: when no GitHub App is configured, sign in with a name and work a ticket in the app (team chat, text/PDF submission, QA report, senior review, PM summary, score). The GitHub setup page is unchanged when GitHub is configured. This does not settle decision D-01.
+- QA now fails closed when it returns "passed" with no findings.
+- Completed tasks reject new submissions.
+- Interactive review (`INTERACTIVE_REVIEW`, on by default): after QA passes the code it asks 2-3 questions; failing them means resubmitting; passing opens a senior discussion, and the verdict follows when the learner finishes it. The answers count toward the score. Logic is in `services/interview.py` and `api/interview.py`; agent folders are unchanged.
+- Coworkers now see each other's messages within a ticket's conversation.
+- Seeding offers all curated scenarios.
+- QA questions are answered in the QA chat, and the senior discussion is finished from the senior chat.
+- Workspace chat shows an unread dot per coworker and a "new message" pop-up.
+
 ## [2026-12-06] — Project Manager Agent Helper Deduplication & PostgreSQL Integration Verification (branch `feature/pm-agent`)
 - **Behavior-Preserving Clean-Code Refactor (`d0b2f81` in `agents/pm/planning.py`, `agents/pm/validation.py`)**:
   - Removed dead unused `NEGATION_RE`, consolidated review-claim eligibility and evidence extraction helpers (`_review_claims_eligible`, `_completed_chat_without_report`, `_senior_review_approved`, `_evidence_from_frame`), and decomposed `finalize()` and `build_pm_frame()` into focused helpers (`_finalize_reply_fallbacks`, `_finalize_task_title`, `_build_proposed_events`, `_indexed_requirement_items`, `_task_requirement_context`, `_merge_submission_snapshot`, `_trim_submission_for_prompt`) without changing any runtime behavior, invariants, or public/test APIs.

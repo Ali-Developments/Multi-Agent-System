@@ -1,9 +1,10 @@
 import { Github } from "lucide-react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useState, type FormEvent } from "react";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useSignInStatus } from "../components/SignInButton";
 import { Wordmark } from "../components/shell/Wordmark";
-import { ButtonLink, ErrorPanel } from "../components/ui";
-import { getStoredToken, GITHUB_SIGN_IN_URL } from "../lib/api";
+import { Button, ButtonLink, ErrorPanel, InputField } from "../components/ui";
+import { api, getStoredToken, GITHUB_SIGN_IN_URL, setStoredToken } from "../lib/api";
 
 const SIGN_IN_ERRORS: Record<string, { title: string; body: string }> = {
   denied: {
@@ -30,6 +31,33 @@ const WHAT_HAPPENS = [
   "Your work stays in that repository. It never reaches the original project.",
 ];
 
+/** Used when no GitHub App is configured: a local account with just a name. */
+function DemoSignIn() {
+  const navigate = useNavigate();
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      const user = await api.registerUser({ name: name.trim() });
+      setStoredToken(user.token);
+      navigate("/home", { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not sign in.");
+    }
+  }
+
+  return (
+    <form className="stack-sm" onSubmit={onSubmit}>
+      <InputField label="Your name" value={name} onChange={(e) => setName(e.target.value)} error={error} required />
+      <Button type="submit" variant="primary" className="btn-block" disabled={!name.trim()}>
+        Start the demo
+      </Button>
+    </form>
+  );
+}
+
 export function SignInPage() {
   const [params] = useSearchParams();
   const status = useSignInStatus();
@@ -49,7 +77,7 @@ export function SignInPage() {
           <h1 id="signin-title" className="t-headline">
             Sign in to DevSim AI
           </h1>
-          <p>Use your GitHub account. Your tickets, repositories and reviews are tied to it.</p>
+          <p>{unavailable ? "Enter your name to try it." : "Use your GitHub account. Your tickets, repositories and reviews are tied to it."}</p>
 
           {failure && <ErrorPanel title={failure.title}>{failure.body}</ErrorPanel>}
           {status.isError && (
@@ -57,11 +85,7 @@ export function SignInPage() {
               The server did not answer. Check that the backend is running, then reload this page.
             </ErrorPanel>
           )}
-          {unavailable && (
-            <ErrorPanel title="GitHub sign-in is not set up">
-              This server has no GitHub App settings yet. Ask the team to add them, then reload this page.
-            </ErrorPanel>
-          )}
+          {unavailable && <DemoSignIn />}
 
           {status.isPending && (
             <p className="muted" role="status">
@@ -80,6 +104,7 @@ export function SignInPage() {
           )}
         </section>
 
+        {!unavailable && (
         <section className="signin-aside" aria-labelledby="happens-title">
           <h2 id="happens-title" className="t-title">
             What happens when you sign in
@@ -90,6 +115,7 @@ export function SignInPage() {
             ))}
           </ol>
         </section>
+        )}
       </main>
     </div>
   );

@@ -81,7 +81,17 @@ class AgentServices:
             self.cite("scenario", scenario.id)
             for req in reqs:
                 self.cite("requirement", req.id)
+            stage = {}
+            latest = tasks[-1].latest_submission_id if tasks else None
+            if self.request.target_agent == "senior" and self.request.event_type == "user_message" and latest:
+                run = db.scalar(select(TestRun).where(TestRun.submission_id == latest))
+                if run and (run.result or {}).get("discussion") == "open":
+                    stage = {
+                        "review_stage": "Design discussion in progress. Respond to the developer's reasoning and ask at "
+                        "most one follow-up question. No verdict yet: do not say approved or changes requested."
+                    }
             return {
+                **stage,
                 "company": {"name": company.name, "policies": company.policies} if company else None,
                 "scenario": scenario.public_context,
                 "scenario_id": str(scenario.id),
@@ -109,14 +119,20 @@ class AgentServices:
                 .where(
                     Message.session_id == self.session.id,
                     Message.conversation_id == self.request.conversation_id,
-                    Message.agent_role == self.request.target_agent,
                     Message.request_id != self.request.request_id,
                 )
                 .order_by(Message.created_at.desc())
                 .limit(30)
             ).all()
+            # Coworkers see what was said to each other in this conversation, labelled by who it was.
             return [
-                {"sender": m.sender, "text": m.content, "delivery": m.delivery_status}
+                {
+                    "sender": m.sender,
+                    "text": m.content
+                    if m.agent_role == self.request.target_agent
+                    else f"[conversation with {m.agent_role}] {m.content[:800]}",
+                    "delivery": m.delivery_status,
+                }
                 for m in reversed(rows)
             ]
 
@@ -212,6 +228,16 @@ class AgentServices:
                     "findings": qa_result.get("findings", []),
                     "explanation": qa_result.get("explanation"),
                 }
+                # How each attempt did when QA questioned the developer, so every coworker knows.
+                runs = {r.submission_id: r for r in db.scalars(select(TestRun).where(TestRun.submission_id.in_(recent_ids)))}
+                notes = [
+                    f"Attempt {item.attempt_number}: developer {'passed' if check['passed'] else 'did not pass'} QA's "
+                    f"questions ({check['score']}/100). {check['feedback'][:300]}"
+                    for item in recent_subs
+                    if item.id in runs and (check := (runs[item.id].result or {}).get("interview") or {}).get("passed") is not None
+                ]
+                if notes:
+                    qa_payload["explanation"] = "\n".join([qa_payload["explanation"] or "", *notes]).strip()
                 if qa_result.get("attempt_number") is not None:
                     qa_payload["attempt_number"] = qa_result.get("attempt_number")
                 if qa_result.get("requirement_version") is not None:

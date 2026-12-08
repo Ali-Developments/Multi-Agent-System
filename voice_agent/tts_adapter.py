@@ -238,7 +238,7 @@ def create_streaming_voicetut_tts(
     worker: VoiceTutWorkerClient,
     tracker: Optional[TurnTracker] = None,
 ) -> tuple[VoiceTutTashkeelTTS, tts.StreamAdapter]:
-    base = VoiceTutTashkeelTTS(worker=worker, speaker=TTS_SPEAKER, tracker=tracker)
+    base = VoiceTutTashkeelTTS(worker=worker, speaker=worker.speaker, tracker=tracker)
     adapter = tts.StreamAdapter(
         tts=base,
         sentence_tokenizer=ArabicEnglishSentenceTokenizer(min_sentence_len=24),

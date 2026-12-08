@@ -18,7 +18,7 @@ import { DesignPage } from "./pages/DesignPage";
 import { HomePage } from "./pages/HomePage";
 import { LandingPage } from "./pages/LandingPage";
 import { NotFoundPage, PerformancePage, ProfilePage } from "./pages/Placeholders";
-import { SetupPage } from "./pages/SetupPage";
+import { TicketPage } from "./pages/TicketPage";
 import { SignInPage } from "./pages/SignInPage";
 import { TicketsPage } from "./pages/TicketsPage";
 import { WelcomePage } from "./pages/WelcomePage";
@@ -39,7 +39,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={<AppShell />}>
               <Route path="/home" element={<HomePage />} />
               <Route path="/tickets" element={<TicketsPage />} />
-              <Route path="/tickets/:ticketId/setup" element={<SetupPage />} />
+              <Route path="/tickets/:ticketId/setup" element={<TicketPage />} />
               <Route path="/team" element={<Navigate to="/home" replace />} />
               <Route path="/performance" element={<PerformancePage />} />
               <Route path="/my-work" element={<Navigate to="/home" replace />} />

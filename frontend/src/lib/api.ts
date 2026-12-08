@@ -1,6 +1,7 @@
 import type {
   AgentResult,
   AgentRole,
+  Interview,
   ChatMessageItem,
   ProjectManifest,
   QAReport,
@@ -352,6 +353,15 @@ export const api = {
 
   listTaskSubmissions: (taskId: string) =>
     requestJson<SubmissionItem[]>(`/tasks/${taskId}/submissions`),
+
+  getInterview: (submissionId: string) => requestJson<Interview>(`/submissions/${submissionId}/interview`),
+  answerInterview: (submissionId: string, answers: string[]) =>
+    requestJson<{ passed: boolean }>(`/submissions/${submissionId}/interview/answers`, {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    }),
+  finishDiscussion: (submissionId: string) =>
+    requestJson<{ discussion: string }>(`/submissions/${submissionId}/discussion/finish`, { method: "POST" }),
 
   getSubmissionQA: (submissionId: string) =>
     requestJson<QAReport>(`/submissions/${submissionId}/qa`),

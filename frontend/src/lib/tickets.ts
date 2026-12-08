@@ -38,11 +38,11 @@ export function nextAction(ticket: Ticket): { label: string; detail: string; to:
     case "ready":
       return { label: "Open your workspace", detail: "Clone your repository and start working.", to: setup };
     case "in_progress":
-      return { label: "Open your workspace", detail: "Keep going, then open a pull request.", to: setup };
+      return { label: "Open your workspace", detail: "Keep going, then submit for review.", to: setup };
     case "completed":
-      return { label: "View ticket", detail: "Merged and done.", to: setup };
+      return { label: "View ticket", detail: "Approved and done.", to: setup };
     default:
-      return { label: "Set up this ticket", detail: "Get your own copy of the project.", to: setup };
+      return { label: "Open ticket", detail: "Read the task and start.", to: setup };
   }
 }
 

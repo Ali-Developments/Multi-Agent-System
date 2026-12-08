@@ -5,6 +5,7 @@ import os
 import secrets
 from datetime import timedelta
 from uuid import UUID, uuid4, uuid5
+from dotenv import dotenv_values
 from fastapi import FastAPI, Depends, HTTPException, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse
@@ -31,6 +32,7 @@ from database.models import (
     User,
 )
 from api.auth import authenticated_user
+from api.interview import router as interview_router
 from api.github_auth import router as github_auth_router
 from api.tickets import router as tickets_router
 from api.schemas import (
@@ -47,6 +49,7 @@ from api.schemas import (
 )
 from services.agent_services import owned_session, owned_task
 from services.agent_service import AgentService
+from services import voice_interview
 from services.event_service import execute_event, WorkflowBusy
 from services.github_service import GitHub
 from services.submission_service import (
@@ -73,6 +76,7 @@ app.add_middleware(
 )
 app.include_router(github_auth_router)
 app.include_router(tickets_router)
+app.include_router(interview_router)
 registry = default_registry()
 agent_service = AgentService(registry)
 
@@ -767,8 +771,13 @@ def recommendations(user=Depends(authenticated_user)):
         }
 
 
+def _voice_env(name: str) -> str:
+    # settings() reads .env without exporting it, so the LiveKit keys are looked up here.
+    return os.getenv(name) or dotenv_values(".env").get(name) or ""
+
+
 def _verify_voice_worker_hmac(authorization: str) -> None:
-    secret = os.getenv("LIVEKIT_API_SECRET", "")
+    secret = _voice_env("LIVEKIT_API_SECRET")
     if not secret or not authorization.startswith("VoiceWorker "):
         raise HTTPException(401, "Valid VoiceWorker signature required")
     provided = authorization[len("VoiceWorker ") :].strip()
@@ -786,7 +795,7 @@ def voice_token(body: VoiceInput, user=Depends(authenticated_user)):
     except ImportError:
         raise HTTPException(503, "Install the voice-api optional dependency")
     key, secret, url = (
-        os.getenv(name) for name in ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "LIVEKIT_URL")
+        _voice_env(name) for name in ("LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "LIVEKIT_URL")
     )
     if not all((key, secret, url)):
         raise HTTPException(503, "LiveKit is not configured")
@@ -825,6 +834,14 @@ def voice_token(body: VoiceInput, user=Depends(authenticated_user)):
 async def voice_internal_stream(body: VoiceRelayChatInput, request: Request):
     _verify_voice_worker_hmac(request.headers.get("authorization", ""))
     with transaction() as db:
+        known = db.get(Session, body.session_id) is not None
+    scripted = await voice_interview.reply(body.session_id, body.role, body.message) if known else None
+    if scripted is not None:
+        events = [{"type": "text_delta", "text": scripted}, {"type": "final", "result": {"reply": scripted}}]
+        return StreamingResponse(
+            (f"data: {json.dumps(e, ensure_ascii=False)}\n\n" for e in events), media_type="text/event-stream"
+        )
+    with transaction() as db:
         session = db.get(Session, body.session_id)
         if not session:
             raise HTTPException(404, "Session not found")
@@ -837,7 +854,8 @@ async def voice_internal_stream(body: VoiceRelayChatInput, request: Request):
             project_id=session.project_id,
             scenario_id=session.scenario_id,
             task_id=primary_task_id,
-            conversation_id=body.conversation_id,
+            # One shared history for text and calls: the agent remembers both.
+            conversation_id=session.id,
             channel="voice",
             event_type="user_message",
             message=body.message,

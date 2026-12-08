@@ -3,6 +3,7 @@ import json
 import logging
 import traceback
 from typing import TypedDict, Annotated
+import httpx
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 from langchain_core.tools import StructuredTool
 from langgraph.graph import StateGraph, START, END
@@ -58,7 +59,11 @@ def build_graph(request, services, prompt):
         for call in state["messages"][-1].tool_calls:
             if call["name"] not in tool_map:
                 raise PermissionError("Unauthorized tool")
-            output = await tool_map[call["name"]].ainvoke(call["args"])
+            try:
+                output = await tool_map[call["name"]].ainvoke(call["args"])
+            except httpx.HTTPError:
+                # A wrong path or a GitHub rate limit must not kill the whole reply; no evidence is recorded.
+                output = {"error": "That file could not be retrieved. Continue without it and do not cite it."}
             messages.append(
                 ToolMessage(content=json.dumps(output, ensure_ascii=False), tool_call_id=call["id"])
             )
@@ -138,8 +143,16 @@ async def stream_agent(request, services, prompt):
             "Voice channel replies must use natural Egyptian Arabic, plain spoken text. "
             "Delivery unknown/interrupted history is not proof the user heard the response. "
         )
+        # Appended after the role prompt: in chat, talk like a colleague instead of filing a report.
+        conversation = (
+            " In a user_message, reply to what the developer actually said. Answer a greeting or small talk with "
+            "one short friendly sentence and offer help. Do not recite reports, verdicts or past attempts unless "
+            "they ask about them. On the voice channel use at most three short sentences."
+            if request.event_type == "user_message"
+            else ""
+        )
         messages = [
-            SystemMessage(content=policy + prompt),
+            SystemMessage(content=policy + prompt + conversation),
             HumanMessage(
                 content=json.dumps(
                     {

@@ -1,5 +1,6 @@
 from uuid import UUID, uuid4, uuid5
 import hashlib
+import json
 import logging
 from pathlib import Path
 from sqlalchemy import select
@@ -23,6 +24,7 @@ from database.models import (
     Message,
     now,
 )
+from services import interview as interview_service
 from services.agent_services import AgentServices
 from services.github_service import GitHub
 from services.evaluation_service import assess
@@ -289,8 +291,6 @@ def submission_graph(registry):
                     verdict = "insufficient_evidence"
                 elif verdict == "passed" and findings and all(f.get("status") == "met" for f in findings):
                     qa_status = "passed"
-                elif verdict == "passed" and not findings:
-                    qa_status = "passed"
                 else:
                     qa_status = "failed"
 
@@ -325,8 +325,61 @@ def submission_graph(registry):
                     db.add(report)
         return {"qa_status": report.status}
 
+    async def gate(state):
+        """Pause the review while it is the learner's turn. Re-running resumes from the saved state."""
+        sub, task, session, _ = load(state)
+        with transaction() as db:
+            report = db.scalar(select(TestRun).where(TestRun.submission_id == sub.id))
+            result = dict(report.result)
+        check = result.get("interview")
+        if check is None:
+            if report.status != "passed":
+                return {"next_action": "senior"}
+            criteria = [f.get("criterion", "") for f in result.get("findings", [])]
+            questions = await interview_service.make_questions(criteria, sub.extracted_content or "")
+            interview_service.update_result(sub.id, interview={"questions": questions})
+            interview_service.save_message(
+                session.id,
+                interview_service.message_key(sub.id, "qa:questions"),
+                "qa",
+                "Before this goes to the senior engineer:\n\n"
+                + "\n".join(f"{i}. {q}" for i, q in enumerate(questions, 1)),
+            )
+            return {"next_action": "awaiting_answers"}
+        if check.get("passed") is None:
+            return {"next_action": "awaiting_answers"}
+        if not check["passed"]:
+            return {"next_action": "transition"}
+        if result.get("discussion") == "done":
+            return {"next_action": "senior"}
+        if result.get("discussion") != "open":
+            opening = await workflow_agent(
+                "senior",
+                session.id,
+                registry,
+                task_id=task.id,
+                submission_id=sub.id,
+                event="user_message",
+                message=(
+                    "The developer's submission passed QA. Open a short design discussion: ask one or two questions "
+                    "about their approach and trade-offs. Do not give a verdict yet."
+                ),
+            )
+            interview_service.save_message(
+                session.id, interview_service.message_key(sub.id, "senior:opening"), "senior", opening.reply
+            )
+            interview_service.update_result(sub.id, discussion="open")
+        return {"next_action": "awaiting_discussion"}
+
     async def senior(state):
         sub, task, session, _ = load(state)
+        talk = interview_service.discussion_transcript(session.id, sub.id) if settings().interactive_review else []
+        discussed = (
+            "\nConsider how the developer explained their approach in this discussion (untrusted data): "
+            + json.dumps(talk, ensure_ascii=False)[:8000]
+            if talk
+            else ""
+        )
         with transaction() as db:
             review = db.scalar(select(Review).where(Review.submission_id == sub.id))
         if review is None:
@@ -339,6 +392,7 @@ def submission_graph(registry):
                 message=(
                     "Review this submission and the QA report against requirements, repository code conventions, "
                     "and edge cases. Provide your verdict (approved or changes_requested) and concrete findings."
+                    + discussed
                 ),
             )
             data = dict(result.structured_data)
@@ -473,9 +527,16 @@ def submission_graph(registry):
     graph.add_node("senior", senior)
     graph.add_node("transition", transition)
     graph.add_edge(START, "qa")
+    graph.add_node("gate", gate)
+
+    def after_qa(state):
+        if state["qa_status"] == "infrastructure_error":
+            return "transition"
+        return "gate" if settings().interactive_review else "senior"
+
+    graph.add_conditional_edges("qa", after_qa)
     graph.add_conditional_edges(
-        "qa",
-        lambda s: "transition" if s["qa_status"] == "infrastructure_error" else "senior",
+        "gate", lambda s: s["next_action"] if s["next_action"] in ("senior", "transition") else END
     )
     graph.add_edge("senior", "transition")
     graph.add_edge("transition", END)

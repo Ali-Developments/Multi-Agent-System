@@ -117,6 +117,17 @@ def assess(test_run, review, submission=None):
                 evidence=[str(submission.id)],
             )
 
+    check = qa_result.get("interview") or {}
+    if check.get("score") is not None:
+        categories["understanding"] = {
+            "weight": 25,
+            "score": check["score"],
+            "status": "qa_interview",
+            "evidence": [str(test_run.id)],
+        }
+        if not check.get("passed"):
+            recommendations.append(f"Revisit your own solution: {check.get('feedback', '')}")
+
     scored_weight = sum(c["weight"] for c in categories.values() if c["score"] is not None)
     weighted_sum = sum(c["weight"] * c["score"] for c in categories.values() if c["score"] is not None)
     aggregate = round(weighted_sum / scored_weight, 1) if scored_weight > 0 else None

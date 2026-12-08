@@ -341,3 +341,13 @@ export interface VoiceTokenResponse {
   role_selection: string;
 }
 
+
+export interface Interview {
+  /** Answers already given on a voice call. */
+  spoken_answers?: string[];
+  questions: string[];
+  passed: boolean | null;
+  score: number | null;
+  feedback: string | null;
+  discussion: "open" | "done" | null;
+}

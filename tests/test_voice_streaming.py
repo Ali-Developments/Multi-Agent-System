@@ -4,13 +4,14 @@ import httpx
 import pytest
 from voice.conversation_bridge import ConversationBridge
 from voice.voice_engine import VoiceEngine, parse_workplace_room
-from voice.profiles import PROFILES
+from voice.profiles import PROFILES, SPEAKERS
 
 
 def test_approved_voice_profiles_preserved():
     assert set(PROFILES.keys()) == {"client", "pm", "senior", "qa"}
+    assert len(set(SPEAKERS.values())) == 4
     for role, profile in PROFILES.items():
-        assert profile["speaker"] == "Abdelrahman", f"Role {role} speaker changed"
+        assert profile["speaker"] == SPEAKERS[role], f"Role {role} speaker changed"
         assert profile["num_step"] == 32, f"Role {role} inference steps changed"
         assert profile["guidance_scale"] == 2.0, f"Role {role} guidance scale changed"
         assert profile["model"] == "masterofaudio2077/voicetut-egyptian-tashkeel"

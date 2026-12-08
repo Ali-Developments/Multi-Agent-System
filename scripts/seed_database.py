@@ -69,14 +69,15 @@ def seed_scenarios():
                 if validation_artifact.exists()
                 else {}
             )
-            initial_status = "available" if validation_data else "draft"
+            # Text and PDF submissions are reviewed without a private test suite, so every curated
+            # scenario can be offered. The legacy PR path still checks for the suite itself.
             existing = db.get(Scenario, scenario_id)
             if existing:
                 existing.public_context = data
                 existing.template_repository = data.get("template_repository")
                 if validation_data and not existing.validation:
                     existing.validation = validation_data
-                if validation_data and existing.status == "draft":
+                if existing.status == "draft":
                     existing.status = "available"
                 continue
             db.add(
@@ -85,7 +86,7 @@ def seed_scenarios():
                     project_id=project.id,
                     title=data["task_title"],
                     version=data["scenario_version"],
-                    status=initial_status,
+                    status="available",
                     public_context=data,
                     template_repository=data.get("template_repository"),
                     validation=validation_data,
