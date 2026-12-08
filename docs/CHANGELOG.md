@@ -4,6 +4,49 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 
 ---
 
+## [2026-12-06] — Project Manager Agent Helper Deduplication & PostgreSQL Integration Verification (branch `feature/pm-agent`)
+- **Behavior-Preserving Clean-Code Refactor (`d0b2f81` in `agents/pm/planning.py`, `agents/pm/validation.py`)**:
+  - Removed dead unused `NEGATION_RE`, consolidated review-claim eligibility and evidence extraction helpers (`_review_claims_eligible`, `_completed_chat_without_report`, `_senior_review_approved`, `_evidence_from_frame`), and decomposed `finalize()` and `build_pm_frame()` into focused helpers (`_finalize_reply_fallbacks`, `_finalize_task_title`, `_build_proposed_events`, `_indexed_requirement_items`, `_task_requirement_context`, `_merge_submission_snapshot`, `_trim_submission_for_prompt`) without changing any runtime behavior, invariants, or public/test APIs.
+- **PostgreSQL Integration & Full-Suite Verification**:
+  - Verified Alembic `0003 (head)` (`alembic upgrade head` exit `0`) and all `20` PostgreSQL integration tests (`tests/test_database_integration.py` [6], `tests/test_github_tickets.py` [13], `tests/test_workflow_lock.py` [1]) against local **PostgreSQL 19.0** (`127.0.0.1:55432/workplace`, seeded scenarios activated in the disposable test DB).
+  - Full repository `pytest` (`RUN_DATABASE_TESTS=1`): **`309 passed, 6 skipped`** (`0` failed, `0` collection errors); `ruff` clean (`0` errors); PM+voice `217 passed, 3 skipped`.
+  - **Remaining Unverified Locally**: Live LLM (`RUN_LLM_TESTS=1`: `6` skipped across `test_pm_agent.py` [3] and `test_client_agent.py` [3]) and Live VoiceTut playback.
+
+---
+
+## [2026-12-06] — Project Manager Agent Fail-Closed QA/Senior Hardening & Doc Reconciliation (branch `feature/pm-agent`)
+- **QA/Senior -> PM Fail-Closed Hardening (`services/agent_services.py`, `agents/pm/planning.py`, `agents/pm/validation.py`)**:
+  - Propagated `TestRun.result` `"attempt_number"` and `"requirement_version"` (when present) into `AgentServices.reports()["qa"]`, and validated QA attempt/version mismatches in `_classify_review_state` (including `attempt_number=0`) while preserving compatibility with legacy fixtures omitting those fields.
+  - Added strict `qa_pass_has_evidence()` gating across `_classify_review_state` and `_completion_forbidden`: fails closed (`insufficient_evidence`) on non-automated/criterion `"passed"` reports lacking findings/positive criteria or containing malformed/partial counts, non-list findings, or non-`met` findings, while preserving genuine automated sandbox test runs (`tests - skipped > 0`, `failures == 0`, `errors == 0`).
+  - Normalized `{}` and non-dict `qa_report`/`senior_review` payloads in `build_pm_frame()` and `_classify_review_state` so missing/empty Senior reviews fail closed (`review_pending` / `insufficient_evidence`) instead of misclassifying as `stale_submission`; routed `suggested_coworker` to `"qa"` when QA failed and Senior approved.
+  - Added EN/AR deterministic guards (`QA_PASS_CLAIM_RE`, `SENIOR_APPROVAL_CLAIM_RE`) using `_normalize_inline_markdown()` and clause-scoped `_has_clause_match()` to reject fabricated `"QA passed"` / `"Senior approved"` claims (including Markdown, possessive, arrow/quoted, and trailing-negation tricks) while preserving legitimate negative and conditional/instructional phrasing.
+- **Drift Cleanup (`agents/pm/graph.py`, `agents/pm/prompts.py`, PM docs)**:
+  - Fixed stale topology docstring in `agents/pm/graph.py` (`repair_decision -> validate_decision -> finalize_output -> END`) and made `agents/pm/prompts.py` onboarding submission wording transport-neutral.
+- **Verified**: `tests/test_security.py` unblocked in `.venv` (`14 passed` via `defusedxml` & `PyJWT[crypto]`); PM+voice `217 passed, 3 skipped`; full repo `289 passed, 26 skipped` (`0` collection errors); `ruff` clean (`0` errors). **Blocked / Not Verified**: PostgreSQL 17 (`RUN_DATABASE_TESTS=1`), Live LLM (`RUN_LLM_TESTS=1`), and Live VoiceTut playback.
+
+---
+
+## [2026-12-05] — Project Manager Agent Continuation: P1/P6 Context, Post-Repair Revalidation & F-01/F-03 Integration (uncommitted on branch `feature/pm-agent`)
+- **Shared PM/Orchestration Fixes**:
+  - Updated `core/orchestrator.py`, `core/state.py`, and `main.py` for F-01 partial onboarding recovery (`Event.status == "done"` gate + kickoff recovery), F-03 one-initial-task-per-session onboarding idempotency, P5 idempotent PM kickoff & submission debrief `Message` persistence, and P2 primary-task auto-resolution (`_resolve_primary_task_id`) with eager pre-SSE `owned_task` authorization (`403`).
+  - Implemented **P1** (`services/agent_services.py::context`, `agents/pm/planning.py`, `agents/pm/schemas.py`): chronological `Task` ordering and exposure of persisted `priority` and `requirement_id` into `PMFrame` (`persisted_priority`, `persisted_requirement_id`, `persisted_requirement_version`).
+  - Implemented **P6** (`services/agent_services.py::reports`, `agents/pm/planning.py`, `agents/pm/schemas.py`): bounded (`<= 10`), task-scoped `"attempt_history"` summary in `reports()` and `PMFrame`.
+- **PM Guardrail & Repair Hardening (`agents/pm/graph.py`, `agents/pm/validation.py`)**:
+  - Fixed Gap A: routed `repair_decision -> validate_decision -> finalize_output` so repaired outputs are deterministically revalidated while preserving a strict maximum of 1 repair LLM call and deterministic safe fallbacks.
+  - Fixed Gap B: applied `_normalize_inline_markdown` uniformly across deadline/reminder, progress %, persisted-mutation, and fabricated-handoff checks using clause-level negation bounds, plus added a deterministic Egyptian Arabic voice fallback when repaired voice output contains no Arabic.
+- **Deferred Scope**: Student submission transport (GitHub PR vs repo link vs direct upload) remains **deferred and undecided**; `VoiceRelayChatInput.task_id`, session-level `submission()` fallback, P3 (`0004`), P4, P5 Client kickoff, and P7 remain deferred.
+- **Verified (Unit/Mock Only)**: `ruff` clean on all PM & `services/agent_services.py` files; `172 passed, 3 skipped` across PM+voice suites; `230 passed, 7 skipped` across 9 collectible `.venv` test suites. **Blocked / Not Verified**: `test_database_integration.py`, `test_github_tickets.py`, `test_security.py` (missing `defusedxml`/`cryptography` in `.venv`), live PostgreSQL 17 (`RUN_DATABASE_TESTS=1`), live LLM (`RUN_LLM_TESTS=1`), and live VoiceTut/LiveKit audio.
+
+---
+
+## [2026-12-03] — Project Manager Agent: LangGraph planning, review synthesis & gate-enforced coordination (branch `feature/pm-agent`)
+- Replaced baseline `stream_agent` delegation in `agents/pm/` with a dedicated LangGraph `StateGraph` (`graph.py`, `planning.py`, `schemas.py`, `validation.py`, expanded `prompts.py`) while keeping `agents/pm/entrypoint.py` signatures, `PMOutput`, `PERMISSIONS["pm"]`, and shared files untouched.
+- Implemented deterministic `PMFrame` analysis (`build_pm_frame`), operating-mode routing (`onboarding_planning`, `review_synthesis`, `progress_consultation`), priority signal analysis, versioned requirement diffing, blocker classification (`client`/`senior`/`qa`), idempotent task assignment, and fail-closed deterministic guards preventing false completion claims, code leaks, fabricated deadlines/reminders/progress percentages, unauthorized task creation, and Markdown leakage on Egyptian Arabic voice.
+- Added comprehensive deterministic & opt-in live test suite `tests/test_pm_agent.py` (22 unit tests + 3 opt-in live LLM tests; full non-DB suite 84 passed, 6 skipped; `ruff` clean on `agents/pm` and `tests/test_pm_agent.py`).
+- Updated [`docs/agents/PM_AGENT.md`](agents/PM_AGENT.md), [`docs/agents/PM_AGENT_SHARED_PROPOSALS.md`](agents/PM_AGENT_SHARED_PROPOSALS.md), [`docs/DECISIONS.md`](DECISIONS.md), [`docs/IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md), [`docs/HANDOVER.md`](HANDOVER.md), and [`docs/CODEX_HANDOVER.md`](CODEX_HANDOVER.md).
+
+---
+
 ## [2026-12-01] — QA Agent: evidence-driven, fail-closed verification (Ziad, branch `feature/qa-agent`)
 - Added `agents/qa/validation.py` (deterministic criterion mapping, evidence/verdict rules, stale/version/extraction gates), rewrote `agents/qa/prompts.py`, wrapped `agents/qa/entrypoint.py` (public signatures unchanged).
 - Added `tests/test_qa_validation.py`; full suite 57 passed, 7 skipped (DB tests need `RUN_DATABASE_TESTS=1`). Spec: [`QA_AGENT.md`](QA_AGENT.md). Graphify not refreshed (CLI not installed on this machine).

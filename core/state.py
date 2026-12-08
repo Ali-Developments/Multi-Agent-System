@@ -10,3 +10,5 @@ class WorkplaceState(TypedDict, total=False):
     qa_status: str
     verdict: str
     next_action: str
+    pm_status: str
+    pm_reply: str | None
