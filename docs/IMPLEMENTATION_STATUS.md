@@ -1,6 +1,6 @@
 # Implementation and Verification Status (`docs/IMPLEMENTATION_STATUS.md`)
 
-**Last Updated**: 2026-11-29  
+**Last Updated**: 2026-12-09 (voice call and demo workspace section 4 added; the counts below are from 2026-11-29)  
 **Graphify Code Knowledge Graph**: **169 code files · 1,929 nodes · 4,336 edges · 125 communities** (`94% EXTRACTED`, `6% INFERRED`, `0% AMBIGUOUS`, `0` import cycles)  
 **Automated Test Suite (`pytest`)**: **40 passed, 0 failed, 0 skipped** (`RUN_DATABASE_TESTS=1`)  
 **Static Linter (`ruff`)**: **All checks passed (0 errors)**  
@@ -22,6 +22,7 @@
 | **Evidence-Based Rubric Evaluation & Skill Profiles** | **Verified** | Live E2E evaluation & DB persistence | `services/evaluation_service.py`, `evaluations` & `skill_profiles` tables |
 | **FastAPI Backend & OpenAPI Endpoints** | **Verified** | FastAPI `TestClient` + OpenAPI schema tests | `main.py`, `api/schemas.py`, `api/auth.py` |
 | **Egyptian Arabic Voice Engine (SSE + GPU VoiceTut)** | **Verified (Automated + GPU WAV)** | Unit stream tests + RTX 4060 CUDA synthesis | `voice/voice_engine.py`, `voice/conversation_bridge.py`, `tests/test_voice_streaming.py`, `artifacts/tts-verification.json`, `artifacts/senior-voice.wav` |
+| **Live voice calls, per-agent voices, spoken QA interview (2026-12-08)** | **Verified manually, not by automated test** | Real calls on a KodeKloud Tesla T4 with LiveKit Cloud and Groq STT; run through twice during demo recording | `voice/livekit_worker.py`, `services/voice_interview.py`, `frontend/src/components/VoiceCall.tsx`, `scripts/voice_setup.sh`, `scripts/voice_worker.sh` |
 | **Graphify CLI & MCP Knowledge Graph** | **Verified** | CLI queries + JSON-RPC stdio MCP tool calls | `graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md`, `.agents/rules/graphify.md` |
 
 ---
@@ -106,3 +107,12 @@
 | PostgreSQL integration suites (`RUN_DATABASE_TESTS=1`) & Alembic `0003 (head)` | **Verified against local PostgreSQL 19.0** | `alembic upgrade head` -> `0003 (head)` against `127.0.0.1:55432/workplace` (`PostgreSQL 19.0`); `scripts/seed_database.py` seeded scenarios activated in disposable test DB; all `20` DB tests passed (`test_database_integration.py` [6], `test_github_tickets.py` [13], `test_workflow_lock.py` [1]). |
 | Live LLM (`RUN_LLM_TESTS=1`) & Live VoiceTut playback | **Unverified locally** | `6` live LLM tests skipped (`test_pm_agent.py` [3], `test_client_agent.py` [3]; `RUN_LLM_TESTS` / API keys unset); Live VoiceTut playback unverified locally (LiveKit/STT/TTS packages, `.env`, and `models/voicetut_egyptian_tashkeel/` weights absent). |
 | Student submission transport, `VoiceRelayChatInput.task_id`, P3 (`0004`), P4, Client P2 kickoff, P7 `SHARED_POLICY` centralization | **Deferred / undecided** | Preserves existing `Submission` API/schema/service while product decision on submission transport is pending; tracked in [`docs/agents/PM_AGENT_SHARED_PROPOSALS.md`](agents/PM_AGENT_SHARED_PROPOSALS.md). |
+
+---
+
+## 4. Demo Workspace and Live Voice (2026-12-08, `main` at `412a02c`)
+
+- **Automated**: `pytest` **310 passed, 6 skipped** (skips are live-LLM tests), `ruff` clean, `npm run build` passes. Alembic head is still `0003`.
+- **Verified by hand**: sign-in by name, ticket chat with all four coworkers, text submission, QA report, QA phone call with spoken questions and answers graded, Senior discussion call, verdict, PM summary. Four distinct voices.
+- **Not verified / known limits**: STT accuracy (weak, to be replaced); call start latency of 10-15 s; code is never executed by QA or Senior; the call card can look stale when the worker dies; no automated test covers `services/voice_interview.py` or the call UI; `graphify update .` has not been run since these changes; the PM test expectation in `tests/test_pm_submission_handoff.py` was changed and Salma has not reviewed it.
+- **Not yet updated by their owners**: `AGENTS.md` still lists `Abdelrahman` as the voice of every agent.

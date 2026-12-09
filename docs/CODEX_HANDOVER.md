@@ -3,7 +3,7 @@
 **Target Audience**: OpenAI Codex, Google Antigravity, and collaborating AI coding agents  
 **Repository**: `Ali-Developments/Multi-Agent-System` (Private)  
 **Local Workspace**: `D:\Competitions\AOU\Multi-Agent-System`  
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-09 (voice and demo section 10 of `docs/HANDOVER.md` is the newest state)
 
 This document allows **Codex** to immediately resume development without scanning the entire repository. Read this file together with [`AGENTS.md`](../AGENTS.md) and [`docs/HANDOVER.md`](HANDOVER.md), then use Graphify (`graphify query`, `graphify explain`, `graphify path`, or Graphify MCP) to inspect only the specific modules you are modifying.
 
@@ -21,7 +21,7 @@ The **Agentic AI Virtual Software Workplace Simulator** (built for the **AI Summ
   - Read-only GitHub project catalog with 3 real MIT-licensed repositories (`msiemens/tinydb`, `miguelgrinberg/microblog`, `fastapi/full-stack-fastapi-template`) and 3 validated TinyDB training scenarios (`setdefault`, `divide`, `multiply`).
   - **Direct Text and PDF Task Submissions**: Learners submit solutions via `POST /tasks/{task_id}/submissions/text` or `POST /tasks/{task_id}/submissions/pdf` (parsed page-by-page with **PyMuPDF / `fitz`**) without requiring a GitHub Pull Request or user-owned GitHub fork.
   - Multi-agent review pipeline (`submission_graph` in LangGraph): **QA Agent $\rightarrow$ Senior Engineer Agent $\rightarrow$ Deterministic Completion Gate & Rubric Evaluation $\rightarrow$ PM Agent**.
-  - Independent **Egyptian Arabic Voice Engine** (`voice/voice_engine.py`) connecting LiveKit Agents, Silero VAD, Groq Whisper STT (16 kHz PCM16), and the local persistent GPU worker (`masterofaudio2077/voicetut-egyptian-tashkeel`, speaker `Abdelrahman`, 32 inference steps, guidance 2.0) to the selected workplace agent over authenticated SSE.
+  - Independent **Egyptian Arabic Voice Engine** (`voice/voice_engine.py`) connecting LiveKit Agents, Silero VAD, Groq Whisper STT (16 kHz PCM16), and the local persistent GPU worker (`masterofaudio2077/voicetut-egyptian-tashkeel`, speakers per role: Client `Omar`, PM `Asmaa`, Senior `Abdelrahman`, QA `Yasmin`; 32 inference steps, guidance 2.0) to the selected workplace agent over authenticated SSE.
 
 ---
 

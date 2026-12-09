@@ -98,3 +98,12 @@ Decision: QA output is post-validated in `agents/qa/validation.py` (inside role 
   3. Apply uniform inline-Markdown normalization + clause-level negation across all deterministic safety checks and add an Egyptian Arabic plain-speech fallback for `channel="voice"` when repaired output lacks Arabic.
   4. **Defer student submission transport decision**: Do not assume GitHub PRs, repo URLs, or direct uploads; keep existing `Submission` APIs, schemas, and `services/submission_service.py` unchanged.
 - **Consequences**: Normal path consumes 1 LLM call (0 on missing onboarding requirements, <=2 with post-repair revalidation). Deferred items (`VoiceRelayChatInput.task_id`, session-level `submission()` fallback, P3/P4/Client P2/P7) are tracked in [`docs/agents/PM_AGENT_SHARED_PROPOSALS.md`](agents/PM_AGENT_SHARED_PROPOSALS.md). Live PostgreSQL 17, live LLM, and live VoiceTut audio remain unverified on this machine.
+
+## ADR-010: Per-agent voices and spoken QA interview handled in a service layer (2026-12-08)
+- **Status**: Accepted & Implemented on `feature/demo-finalize` (merged to `main`).
+- **Context**: The demo needs voice as the main interaction: four distinguishable coworkers, and QA calling the learner after a submission to ask the interview questions aloud. Agent folders must not change and must not import voice libraries.
+- **Decision**:
+  1. One reference speaker per role (Client `Omar`, PM `Asmaa`, Senior `Abdelrahman`, QA `Yasmin`) in `voice/profiles.py`, set on the shared TTS worker per call. `num_step=32` and `guidance=2.0` are unchanged. This supersedes the earlier "Abdelrahman for every agent" wording in `AGENTS.md`, which still needs updating by its owner.
+  2. Scripted interview turns live in `services/voice_interview.py` and are returned by `/voice/internal/stream` as SSE before the agent path; grading reuses `services/interview.py::submit_answers`. Agents stay unchanged. Spoken turns are saved to the same chat history as typed ones.
+  3. `models/voicetut_egyptian_tashkeel/inference.py` (code only; weights stay ignored) is tracked, an exception to the `AGENTS.md` rule about `models/`.
+- **Consequences**: Voice interview behaviour is testable without the GPU. The "No Mock Runtime Agents" invariant holds for agent replies, but interview questions and the pass/fail sentence are scripted. The classifier and the spoken translation cost extra LLM calls per turn.
