@@ -5,6 +5,7 @@ import { useMe } from "../lib/auth";
 import { COMPLETION_GATE } from "../lib/capabilities";
 import { currentTicket, difficultyLabel, estimateLabel, nextAction, useTickets } from "../lib/tickets";
 import type { Ticket } from "../types/tickets";
+import { useAutoTour } from "../lib/tour";
 import { PageHead } from "./PageHead";
 
 
@@ -34,10 +35,10 @@ function CurrentWork({ ticket }: { ticket: Ticket }) {
       <div className="work-pipeline">
         <Pipeline current={ticket.status === "completed" ? 5 : null} />
         {ticket.status !== "completed" && (
-          <p className="muted t-body-sm">Review starts when you open a pull request and ask for review.</p>
+          <p className="muted t-body-sm">Review starts when you ask for it from your ticket.</p>
         )}
       </div>
-      <div className="work-next">
+      <div className="work-next" data-tour="home-next">
         <div>
           <h3 className="work-next-label">Next</h3>
           <p>{action.detail}</p>
@@ -64,9 +65,9 @@ function FirstTicket() {
       <ol className="first-steps">
         <li>Pick a ticket</li>
         <li>Get your repository</li>
-        <li>Fix, push, request review</li>
+        <li>Work on it, then ask for review</li>
       </ol>
-      <ButtonLink variant="primary" to="/tickets">
+      <ButtonLink variant="primary" to="/tickets" data-tour="home-next">
         Browse tickets
         <ArrowRight className="icon" aria-hidden="true" />
       </ButtonLink>
@@ -80,6 +81,7 @@ export function HomePage() {
   const ticket = currentTicket(tickets.data);
   const others = (tickets.data ?? []).filter((item) => item.id !== ticket?.id && item.status === "not_started").slice(0, 3);
   const firstName = (me.data?.name ?? "").split(" ")[0];
+  useAutoTour("app", tickets.isSuccess);
 
   return (
     <>

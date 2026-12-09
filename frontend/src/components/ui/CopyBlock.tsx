@@ -1,5 +1,6 @@
 import { Check, Copy } from "lucide-react";
 import { useRef, useState } from "react";
+import { playSound } from "../../lib/sound";
 import { Button } from "./Button";
 
 /** A command to copy: mono text on Surface with a Copy button. The result is announced politely. */
@@ -11,6 +12,7 @@ export function CopyBlock({ label, text }: { label: string; text: string }) {
     try {
       await navigator.clipboard.writeText(text);
       setCopied("copied");
+      playSound("tap");
     } catch {
       setCopied("failed");
     }

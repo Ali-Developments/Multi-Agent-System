@@ -1,13 +1,19 @@
+import * as Progress from "@radix-ui/react-progress";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Moon, Sun } from "lucide-react";
+import { lazy, Suspense } from "react";
+import { ArrowRight, Moon, Sun, Volume2, VolumeX } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, ButtonLink, ErrorPanel, TitleBlock } from "../components/ui";
 import { api, setStoredToken } from "../lib/api";
 import { useMe } from "../lib/auth";
+import { useSoundSetting } from "../lib/sound";
+import { useTourLauncher } from "../lib/tour";
 import { useTheme } from "../lib/theme";
 import type { RubricCategoryScore } from "../types/api";
 import { PageHead } from "./PageHead";
+
+const SkillRadar = lazy(() => import("../components/SkillRadar"));
 
 const CATEGORIES: { key: string; label: string; weight: number; about: string }[] = [
   { key: "functional_correctness", label: "Correctness", weight: 35, about: "Your code does what the ticket asks, and the tests pass." },
@@ -43,6 +49,15 @@ export function PerformancePage() {
             </h2>
             <span className="muted t-body-sm">{latest ? `From ${latest.task_title}` : "No reviewed tickets yet"}</span>
           </div>
+          <Suspense fallback={<div className="radar skeleton" aria-hidden="true" />}>
+            <SkillRadar
+              data={CATEGORIES.map((category) => ({
+                skill: category.label,
+                score: Math.round(scores[category.key]?.score ?? 0),
+              }))}
+            />
+          </Suspense>
+          {!latest && <p className="muted t-body-sm radar-note">Your shape fills in as your tickets get reviewed.</p>}
           <ul className="score-list">
             {CATEGORIES.map((category) => {
               const result = scores[category.key];
@@ -54,9 +69,9 @@ export function PerformancePage() {
                     <span className="muted t-body-sm">{category.about}</span>
                   </div>
                   <span className="score-weight mono">{category.weight}%</span>
-                  <div className="score-meter" aria-hidden="true">
-                    <span style={{ inlineSize: `${score ?? 0}%` }} />
-                  </div>
+                  <Progress.Root className="score-meter" value={score ?? 0} max={100} aria-label={`${category.label} score`}>
+                    <Progress.Indicator className="score-fill" style={{ transform: `translateX(-${100 - (score ?? 0)}%)` }} />
+                  </Progress.Root>
                   <span className="score-value mono">{score === null ? "Not scored yet" : `${score} / 100`}</span>
                 </li>
               );
@@ -101,6 +116,8 @@ export function PerformancePage() {
 export function ProfilePage() {
   const me = useMe();
   const { theme, toggle } = useTheme();
+  const sound = useSoundSetting();
+  const launchTour = useTourLauncher();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -143,6 +160,31 @@ export function ProfilePage() {
             icon={theme === "dark" ? <Sun className="icon" aria-hidden="true" /> : <Moon className="icon" aria-hidden="true" />}
           >
             Use {theme === "dark" ? "light" : "dark"} theme
+          </Button>
+        </section>
+
+        <section className="panel setting" aria-labelledby="tour-title">
+          <div>
+            <h2 id="tour-title" className="setting-title">
+              Product tour
+            </h2>
+            <p className="muted t-body-sm">A short walkthrough of where everything is.</p>
+          </div>
+          <Button onClick={launchTour}>Start the tour</Button>
+        </section>
+
+        <section className="panel setting" aria-labelledby="sound-title">
+          <div>
+            <h2 id="sound-title" className="setting-title">
+              Sound effects
+            </h2>
+            <p className="muted t-body-sm">Short tones for new messages, calls, results and errors. {sound.enabled ? "On" : "Off"}, saved on this browser.</p>
+          </div>
+          <Button
+            onClick={sound.toggle}
+            icon={sound.enabled ? <VolumeX className="icon" aria-hidden="true" /> : <Volume2 className="icon" aria-hidden="true" />}
+          >
+            Turn {sound.enabled ? "off" : "on"}
           </Button>
         </section>
 

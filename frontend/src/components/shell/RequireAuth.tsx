@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { getStoredToken, setStoredToken } from "../../lib/api";
 import { isUnauthorized, useMe } from "../../lib/auth";
 import { Button, ErrorPanel } from "../ui";
+import { Splash } from "../ui/Splash";
 
 /** Everything inside needs a signed-in learner. No token, or a rejected one, goes to /sign-in. */
 export function RequireAuth() {
@@ -30,11 +31,7 @@ export function RequireAuth() {
     );
   }
   if (me.isPending) {
-    return (
-      <div className="page" role="status">
-        <p className="muted">Opening your workspace…</p>
-      </div>
-    );
+    return <Splash label="Opening your workspace" />;
   }
   return <Outlet />;
 }

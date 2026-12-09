@@ -1,7 +1,4 @@
-import "@fontsource/ibm-plex-sans/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-sans/latin-600.css";
-import "@fontsource/ibm-plex-sans/latin-700.css";
+import "@fontsource-variable/inter";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 // Arabic faces are declared with unicode-range, so the files download only when Arabic text is on the page.
@@ -11,6 +8,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AppToaster } from "./components/AppToaster";
+import { TooltipProvider } from "./components/ui/Tooltip";
 import { AppShell } from "./components/shell/AppShell";
 import { RequireAuth } from "./components/shell/RequireAuth";
 import { AuthCompletePage } from "./pages/AuthCompletePage";
@@ -29,6 +28,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 10
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
+      <TooltipProvider delayDuration={300}>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -50,6 +50,8 @@ createRoot(document.getElementById("root")!).render(
           </Route>
         </Routes>
       </BrowserRouter>
+      <AppToaster />
+      </TooltipProvider>
     </QueryClientProvider>
   </React.StrictMode>,
 );

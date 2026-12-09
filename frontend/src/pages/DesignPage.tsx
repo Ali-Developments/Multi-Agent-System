@@ -11,7 +11,22 @@ import {
   Pipeline,
   Verdict,
 } from "../components/ui";
+import { AgentText } from "../components/AgentText";
+import { notify } from "../lib/notify";
 import { PageHead } from "./PageHead";
+
+const SAMPLE_REPLY = `Start with the update helper. A guard like this keeps the document untouched:
+
+\`\`\`python
+def divide(field, n):
+    def transform(doc):
+        if n == 0:
+            raise ZeroDivisionError("n must not be zero")
+        doc[field] = doc[field] / n
+    return transform
+\`\`\`
+
+Then check **integer** and *fractional* divisors.`;
 
 /** Reference page for the building blocks. Not in the navigation: open /design. */
 export function DesignPage() {
@@ -28,6 +43,20 @@ export function DesignPage() {
             <Button variant="quiet">Quiet</Button>
             <Button disabled>Disabled</Button>
           </div>
+        </Panel>
+
+        <Panel title="Notifications and sounds">
+          <div className="gallery-row">
+            <Button onClick={() => notify.message("Project manager", () => undefined)}>New message</Button>
+            <Button onClick={() => notify.success("Submitted. QA is on it.")}>Success</Button>
+            <Button onClick={() => notify.warning("QA wants you to revise.")}>Warning</Button>
+            <Button onClick={() => notify.error("The agent could not answer.")}>Error</Button>
+            <Button onClick={() => notify.complete("Ticket completed. Nice work.")}>Complete</Button>
+          </div>
+        </Panel>
+
+        <Panel title="Agent reply">
+          <AgentText>{SAMPLE_REPLY}</AgentText>
         </Panel>
 
         <Panel title="Input">
