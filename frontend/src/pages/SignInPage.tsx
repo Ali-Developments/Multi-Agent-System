@@ -2,7 +2,7 @@ import { Github } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useSignInStatus } from "../components/SignInButton";
-import { Wordmark } from "../components/shell/Wordmark";
+import { Mark, Wordmark } from "../components/shell/Wordmark";
 import { Button, ButtonLink, ErrorPanel, InputField } from "../components/ui";
 import { api, getStoredToken, GITHUB_SIGN_IN_URL, setStoredToken } from "../lib/api";
 
@@ -74,6 +74,9 @@ export function SignInPage() {
       </header>
       <main className="signin-main" id="content">
         <section className="signin-card panel" aria-labelledby="signin-title">
+          <span className="signin-mark" aria-hidden="true">
+            <Mark />
+          </span>
           <h1 id="signin-title" className="t-headline">
             Sign in to DevSim AI
           </h1>

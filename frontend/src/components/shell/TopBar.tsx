@@ -13,7 +13,7 @@ export function TopBar({
   const ticket = currentTicket(useTickets().data);
   return (
     <header className="topbar">
-      <button ref={menuButtonRef} type="button" className="icon-button" aria-label="Open navigation" onClick={onOpenNav}>
+      <button ref={menuButtonRef} type="button" className="icon-button" aria-label="Open navigation" data-tour="menu" onClick={onOpenNav}>
         <Menu className="icon" aria-hidden="true" />
       </button>
       <Wordmark to="/home" />

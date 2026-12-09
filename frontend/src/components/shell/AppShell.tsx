@@ -64,7 +64,9 @@ export function AppShell() {
         <TopBar onOpenNav={() => setDrawerOpen(true)} menuButtonRef={menuButton} />
         <main id="content" className="page" tabIndex={-1}>
           <div className="page-inner">
-            <Outlet />
+            <div key={location.pathname} className="page-view">
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>

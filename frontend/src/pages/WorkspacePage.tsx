@@ -7,12 +7,14 @@ import TextareaAutosize from "react-textarea-autosize";
 import { Link, useParams } from "react-router-dom";
 import { AgentText } from "../components/AgentText";
 import { Button, CheckList, CheckRow, ErrorPanel, TicketStatusText, Verdict, type VerdictKind } from "../components/ui";
+import { Splash } from "../components/ui/Splash";
 import { Tooltip } from "../components/ui/Tooltip";
 import { VoiceCall } from "../components/VoiceCall";
 import { api } from "../lib/api";
 import { notify } from "../lib/notify";
 import { playSound } from "../lib/sound";
 import { useTickets } from "../lib/tickets";
+import { useAutoTour } from "../lib/tour";
 import { useMediaQuery } from "../lib/useMediaQuery";
 import type { AgentRole, Interview, QAFinding, SessionDetail } from "../types/api";
 import type { Ticket } from "../types/tickets";
@@ -83,9 +85,7 @@ export function WorkspacePage() {
             </Button>
           </div>
         ) : (
-          <p className="muted" role="status">
-            Loading…
-          </p>
+          <Splash label="Loading" />
         )}
       </div>
     </div>
@@ -173,9 +173,7 @@ function Workspace({ sessionId, ticket }: { sessionId: string; ticket: Ticket | 
   if (!detail.data) {
     return (
       <div className="ws-start">
-        <p className="muted" role="status">
-          Loading…
-        </p>
+        <Splash label="Loading your ticket" />
       </div>
     );
   }
@@ -337,6 +335,7 @@ function Chat({
   voice: ReactNode;
 }) {
   const client = useQueryClient();
+  useAutoTour("workspace", loaded);
   const [role, setRole] = useState<AgentRole>(suggested ?? "senior");
   useEffect(() => {
     if (suggested) setRole(suggested);
@@ -509,6 +508,7 @@ function Chat({
               className="icon-button"
               aria-label={sideShown ? "Hide task panel" : "Show task panel"}
               aria-pressed={sideShown}
+              data-tour="task-toggle"
               onClick={onToggleSide}
             >
               <PanelRight className="icon" aria-hidden="true" />
@@ -517,7 +517,7 @@ function Chat({
         </div>
       </header>
 
-      <Tabs.List className="roles" aria-label="Who to ask">
+      <Tabs.List className="roles" aria-label="Who to ask" data-tour="roles">
         {ROLES.map((item) => (
           <Tabs.Trigger key={item.id} value={item.id} className={`role-tab role-${item.id}`}>
             <span className="avatar" aria-hidden="true">
@@ -619,7 +619,7 @@ function Chat({
               Finish discussion and get the verdict
             </Button>
           )}
-          <form className="composer" onSubmit={onSubmit}>
+          <form className="composer" onSubmit={onSubmit} data-tour="composer">
             <TextareaAutosize
               aria-label={answering ? "Your answer" : `Message the ${label.toLowerCase()}`}
               placeholder={answering ? "Type your answer" : `Message the ${label.toLowerCase()}`}
@@ -747,7 +747,7 @@ function Submit({ sessionId, taskId, status }: { sessionId: string; taskId: stri
   }
   const reviewing = REVIEWING.includes(status);
   return (
-    <section className="side-block" aria-labelledby="submit-title">
+    <section className="side-block" aria-labelledby="submit-title" data-tour="submit">
       <h3 id="submit-title">Submit your solution</h3>
       <textarea
         className="input code-input"

@@ -13,6 +13,8 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 - Replies that arrive while you are in the chat are revealed progressively (client-side only: the backend buffers and validates each reply before sending it, so there are no real token deltas). History shows at once; reduced motion and hidden tabs skip the animation.
 - Code blocks in replies have syntax highlighting (rehype-highlight) and a copy button. `/design` has samples for toasts, sounds and a code reply.
 - Home: removed the empty gray fact cell and the pull-request wording from the review hint.
+- First-run walkthrough (`lib/tour.ts`, driver.js): an app tour on My work and a workspace tour on the first ticket, both starting automatically once per account on this browser. Steps point at `data-tour` elements and skip any that are hidden, so one tour covers desktop, mobile and a closed task panel. Replay from the account menu ("Take the tour") or Profile.
+- Polish: Performance radar chart (lazy-loaded recharts), mark splash and page fade instead of "Loading…" text, icons and step animation on Welcome, gradient and mark on sign-in.
 - No backend, API or agent changes.
 
 ## Voice model files (2026-12-08)

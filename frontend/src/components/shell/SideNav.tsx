@@ -4,6 +4,7 @@ import {
   ChartColumn,
   Check,
   ChevronsUpDown,
+  Compass,
   House,
   LogOut,
   Moon,
@@ -20,6 +21,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { setStoredToken } from "../../lib/api";
 import { useMe } from "../../lib/auth";
 import { useSoundSetting } from "../../lib/sound";
+import { useTourLauncher } from "../../lib/tour";
 import { useTheme } from "../../lib/theme";
 import { currentTicket, useTickets } from "../../lib/tickets";
 import { TicketStatusText } from "../ui";
@@ -39,6 +41,7 @@ function Account({ collapsed }: { collapsed: boolean }) {
   const queryClient = useQueryClient();
   const { theme, toggle: toggleTheme } = useTheme();
   const sound = useSoundSetting();
+  const launchTour = useTourLauncher();
   const login = me.data?.github_login;
   const name = me.data?.name ?? "";
 
@@ -46,7 +49,7 @@ function Account({ collapsed }: { collapsed: boolean }) {
     <div className="sidenav-account">
       <Menu.Root>
         <Menu.Trigger asChild>
-          <button type="button" className="account-row account-trigger" aria-label="Account menu">
+          <button type="button" className="account-row account-trigger" aria-label="Account menu" data-tour="account">
             <span className="account-mark" aria-hidden="true">
               {(name || login || "?").charAt(0).toUpperCase()}
             </span>
@@ -62,6 +65,10 @@ function Account({ collapsed }: { collapsed: boolean }) {
             <Menu.Item className="menu-item" onSelect={() => navigate("/profile")}>
               <UserRound className="icon" aria-hidden="true" />
               Profile
+            </Menu.Item>
+            <Menu.Item className="menu-item" onSelect={() => window.setTimeout(launchTour, 150)}>
+              <Compass className="icon" aria-hidden="true" />
+              Take the tour
             </Menu.Item>
             <Menu.Separator className="menu-sep" />
             <Menu.CheckboxItem className="menu-item" checked={theme === "dark"} onCheckedChange={toggleTheme}>
@@ -104,7 +111,7 @@ function CurrentTicket({ onNavigate }: { onNavigate: () => void }) {
   return (
     <>
       <p className="sidenav-label">Current ticket</p>
-      <Link className="current-card" to={`/tickets/${ticket.id}/setup`} onClick={onNavigate}>
+      <Link className="current-card" data-tour="current-ticket" to={`/tickets/${ticket.id}/setup`} onClick={onNavigate}>
         <span className="current-title">{ticket.title}</span>
         <span className="current-meta">
           {ticket.key && <span className="ticket-key mono">{ticket.key}</span>}
@@ -117,7 +124,7 @@ function CurrentTicket({ onNavigate }: { onNavigate: () => void }) {
 
 function NavItem({ to, label, Icon, collapsed, onNavigate }: { to: string; label: string; Icon: typeof House; collapsed: boolean; onNavigate: () => void }) {
   const link: ReactElement = (
-    <NavLink to={to} className="nav-link" onClick={onNavigate} aria-label={collapsed ? label : undefined}>
+    <NavLink to={to} className="nav-link" data-tour={`nav-${to.slice(1)}`} onClick={onNavigate} aria-label={collapsed ? label : undefined}>
       <Icon className="icon" aria-hidden="true" />
       <span className="nav-text">{label}</span>
     </NavLink>
@@ -162,7 +169,7 @@ export function SideNav({
         )}
       </div>
 
-      <nav aria-label="Primary" className="sidenav-section">
+      <nav aria-label="Primary" className="sidenav-section" data-tour="nav">
         <ul>
           {NAV.map((item) => (
             <NavItem key={item.to} {...item} collapsed={collapsed} onNavigate={onClose} />

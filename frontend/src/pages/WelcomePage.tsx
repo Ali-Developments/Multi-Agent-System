@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Sparkles, Ticket, Workflow } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Wordmark } from "../components/shell/Wordmark";
@@ -52,11 +52,13 @@ export function WelcomePage() {
 
   const steps = [
     {
+      Icon: Sparkles,
       title: firstName ? `Welcome, ${firstName}. Here is how it works.` : "Here is how it works.",
       body: "You write the code. The AI answers your questions, gives hints when you are stuck and reviews your work.",
       content: <AiScope />,
     },
     {
+      Icon: Workflow,
       title: "How a ticket gets finished.",
       body: "After you ask for review, your pull request goes through five steps. Code review starts once the tests pass.",
       content: (
@@ -74,6 +76,7 @@ export function WelcomePage() {
       ),
     },
     {
+      Icon: Ticket,
       title: "Pick your first ticket.",
       body: "Choose one to start. We make you a private copy of the project to work in.",
       content: <FirstTickets onPick={() => me.data && markOnboarded(me.data.id)} />,
@@ -98,9 +101,14 @@ export function WelcomePage() {
         ))}
       </div>
       <main className="welcome-main" id="content">
-        <h1 className="t-headline">{current.title}</h1>
-        <p className="measure welcome-lede">{current.body}</p>
-        <div className="welcome-content">{current.content}</div>
+        <div key={step} className="welcome-step">
+          <span className="welcome-icon" aria-hidden="true">
+            <current.Icon className="icon" />
+          </span>
+          <h1 className="t-headline">{current.title}</h1>
+          <p className="measure welcome-lede">{current.body}</p>
+          <div className="welcome-content">{current.content}</div>
+        </div>
         <div className="welcome-nav">
           {step > 0 ? (
             <Button onClick={() => setStep(step - 1)} icon={<ArrowLeft className="icon" aria-hidden="true" />}>

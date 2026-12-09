@@ -135,7 +135,7 @@ export function VoiceCall({
   }
 
   return (
-    <div className="call">
+    <div className="call" data-tour="voice">
       <div ref={audio} hidden />
       {phase === "choosing" && (
         <div className="call-card" role="dialog" aria-label="Start a voice call">
