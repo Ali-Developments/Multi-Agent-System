@@ -4,6 +4,17 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 
 ---
 
+## Minimal UI redesign (2026-12-09, branch `feature/frontend-minimal-ui`)
+- Frontend restyled as a modern minimalist product UI: neutral surfaces, one ink colour, hairline borders, pill buttons, Inter (variable) with IBM Plex Sans Arabic and Plex Mono kept for Arabic and code. Light and dark share the same tokens in `frontend/src/index.css`. This replaces the "Blueprint" look in `DESIGN.md`.
+- Shell: collapsible sidebar (icon rail on desktop, drawer below 1024px), current-ticket card, account menu with theme, sound and sign-out. The top bar now exists only on mobile.
+- Workspace chat redesigned like ChatGPT/Claude: centered message column, plain assistant text with a role avatar, soft user bubbles, typing indicator, suggestion chips, floating autosizing composer (Enter sends), role tabs with unread dots. Task, acceptance criteria, submit and review results moved into a task panel (inline at 1200px+, a sheet below).
+- Libraries instead of hand-rolled widgets: Radix UI (dialog, dropdown menu, tooltip, tabs, progress), Sonner (toasts), react-textarea-autosize, Inter variable font.
+- Sound effects (`lib/sound.ts`, Web Audio, no audio files): send, reply, notification, incoming-call ring, call start/end, success, warning, error, ticket complete. On by default; toggle in the account menu and Profile; saved per browser. `lib/notify.ts` pairs each toast with its sound.
+- Replies that arrive while you are in the chat are revealed progressively (client-side only: the backend buffers and validates each reply before sending it, so there are no real token deltas). History shows at once; reduced motion and hidden tabs skip the animation.
+- Code blocks in replies have syntax highlighting (rehype-highlight) and a copy button. `/design` has samples for toasts, sounds and a code reply.
+- Home: removed the empty gray fact cell and the pull-request wording from the review hint.
+- No backend, API or agent changes.
+
 ## Voice model files (2026-12-08)
 - Added `models/voicetut_egyptian_tashkeel/inference.py` and `scripts/download_model.py` from `Ali-Developments/Arabic-Voice-Agent` (78bf99e), with its pinned requirements (`requirements-voice.txt`, `requirements-tts.txt`).
 - `.gitignore` now tracks only the model code; weights, venv and outputs stay ignored.

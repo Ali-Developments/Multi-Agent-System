@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Room, RoomEvent, Track } from "livekit-client";
 import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Phone, PhoneOff } from "lucide-react";
 import { api } from "../lib/api";
+import { playSound } from "../lib/sound";
 import type { AgentRole } from "../types/api";
 import { Button } from "./ui";
 
@@ -42,6 +44,15 @@ export function VoiceCall({
   const room = useRef<Room | null>(null);
   const audio = useRef<HTMLDivElement>(null);
   const label = roles.find((item) => item.id === role)?.label ?? role;
+
+  // An incoming call rings until it is answered or declined.
+  const ringId = incoming?.id;
+  useEffect(() => {
+    if (!ringId) return;
+    playSound("ring");
+    const timer = setInterval(() => playSound("ring"), 2800);
+    return () => clearInterval(timer);
+  }, [ringId]);
 
   // A spoken answer can move the review on, so keep the page current during a call.
   useEffect(() => {
@@ -86,6 +97,7 @@ export function VoiceCall({
         if (room.current !== current) return;
         reset();
         setPhase("closed");
+        playSound("callEnd");
       });
     try {
       const { url, token } = await api.createVoiceToken(sessionId, next);
@@ -98,10 +110,12 @@ export function VoiceCall({
       const agent = [...current.remoteParticipants.values()][0];
       if (agent?.attributes["lk.agent.state"]) setAgentState(agent.attributes["lk.agent.state"]);
       setPhase("live");
+      playSound("callStart");
     } catch (cause) {
       if (room.current !== current) return;
       reset();
       void current.disconnect();
+      playSound("error");
       setError(cause instanceof Error ? cause.message : "The call could not start.");
       setPhase("choosing");
     }
@@ -112,6 +126,7 @@ export function VoiceCall({
     reset();
     void current?.disconnect();
     setPhase("closed");
+    playSound("callEnd");
   }
 
   async function toggleMute() {
@@ -123,21 +138,38 @@ export function VoiceCall({
     <div className="call">
       <div ref={audio} hidden />
       {phase === "choosing" && (
-        <div className="call-card stack-sm">
+        <div className="call-card" role="dialog" aria-label="Start a voice call">
           <strong>Who do you want to call?</strong>
-          {roles.map((item) => (
-            <Button key={item.id} variant={item.id === suggested ? "primary" : undefined} onClick={() => call(item.id)}>
-              {item.label}
-            </Button>
-          ))}
-          {error && <p role="alert">{error}</p>}
-          <Button onClick={() => setPhase("closed")}>Cancel</Button>
+          <div className="call-roles">
+            {roles.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`call-role role-${item.id}`}
+                data-suggested={item.id === suggested}
+                onClick={() => call(item.id)}
+              >
+                <span className="avatar" aria-hidden="true">
+                  {item.label.charAt(0)}
+                </span>
+                {item.label}
+                {item.id === suggested && <span className="muted t-body-sm call-suggested">Suggested</span>}
+              </button>
+            ))}
+          </div>
+          {error && <p role="alert" className="composer-error">{error}</p>}
+          <Button variant="quiet" onClick={() => setPhase("closed")}>
+            Cancel
+          </Button>
         </div>
       )}
       {(phase === "connecting" || phase === "live") && !incoming && (
-        <div className="call-card stack-sm">
-          <strong>{label}</strong>
-          <p role="status">
+        <div className="call-card" role="dialog" aria-label={`Call with ${label}`}>
+          <strong>
+            <span className="call-pulse" aria-hidden="true" />
+            {label}
+          </strong>
+          <p role="status" className="muted">
             {phase === "connecting"
               ? "Connecting…"
               : !joined
@@ -147,16 +179,23 @@ export function VoiceCall({
                   : (AGENT_STATUS[agentState] ?? "Getting ready. Don't speak yet.")}
           </p>
           <div className="action-row">
-            {phase === "live" && <Button onClick={toggleMute}>{muted ? "Unmute" : "Mute"}</Button>}
-            <Button variant="primary" onClick={hangUp}>
+            {phase === "live" && (
+              <Button onClick={toggleMute} icon={muted ? <MicOff className="icon" aria-hidden="true" /> : <Mic className="icon" aria-hidden="true" />}>
+                {muted ? "Unmute" : "Mute"}
+              </Button>
+            )}
+            <Button variant="primary" onClick={hangUp} icon={<PhoneOff className="icon" aria-hidden="true" />}>
               Hang up
             </Button>
           </div>
         </div>
       )}
       {incoming && (
-        <div className="call-card call-ringing stack-sm" role="alertdialog" aria-label="Incoming call">
-          <strong>📞 {roles.find((item) => item.id === incoming.role)?.label} is calling…</strong>
+        <div className="call-card call-ringing" role="alertdialog" aria-label="Incoming call">
+          <strong>
+            <span className="call-pulse" aria-hidden="true" />
+            {roles.find((item) => item.id === incoming.role)?.label} is calling…
+          </strong>
           <div className="action-row">
             <Button
               variant="primary"
@@ -165,6 +204,7 @@ export function VoiceCall({
                 if (room.current) hangUp();
                 call(incoming.role);
               }}
+              icon={<Phone className="icon" aria-hidden="true" />}
             >
               Answer
             </Button>
@@ -173,8 +213,8 @@ export function VoiceCall({
         </div>
       )}
       {phase === "closed" && !incoming && (
-        <Button variant="primary" onClick={() => setPhase("choosing")}>
-          📞 Voice call
+        <Button className="btn-sm" onClick={() => setPhase("choosing")} icon={<Phone className="icon" aria-hidden="true" />} aria-label="Voice call">
+          <span className="call-label">Voice call</span>
         </Button>
       )}
     </div>

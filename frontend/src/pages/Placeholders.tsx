@@ -1,10 +1,12 @@
+import * as Progress from "@radix-ui/react-progress";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Moon, Sun } from "lucide-react";
+import { ArrowRight, Moon, Sun, Volume2, VolumeX } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, ButtonLink, ErrorPanel, TitleBlock } from "../components/ui";
 import { api, setStoredToken } from "../lib/api";
 import { useMe } from "../lib/auth";
+import { useSoundSetting } from "../lib/sound";
 import { useTheme } from "../lib/theme";
 import type { RubricCategoryScore } from "../types/api";
 import { PageHead } from "./PageHead";
@@ -54,9 +56,9 @@ export function PerformancePage() {
                     <span className="muted t-body-sm">{category.about}</span>
                   </div>
                   <span className="score-weight mono">{category.weight}%</span>
-                  <div className="score-meter" aria-hidden="true">
-                    <span style={{ inlineSize: `${score ?? 0}%` }} />
-                  </div>
+                  <Progress.Root className="score-meter" value={score ?? 0} max={100} aria-label={`${category.label} score`}>
+                    <Progress.Indicator className="score-fill" style={{ transform: `translateX(-${100 - (score ?? 0)}%)` }} />
+                  </Progress.Root>
                   <span className="score-value mono">{score === null ? "Not scored yet" : `${score} / 100`}</span>
                 </li>
               );
@@ -101,6 +103,7 @@ export function PerformancePage() {
 export function ProfilePage() {
   const me = useMe();
   const { theme, toggle } = useTheme();
+  const sound = useSoundSetting();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -143,6 +146,21 @@ export function ProfilePage() {
             icon={theme === "dark" ? <Sun className="icon" aria-hidden="true" /> : <Moon className="icon" aria-hidden="true" />}
           >
             Use {theme === "dark" ? "light" : "dark"} theme
+          </Button>
+        </section>
+
+        <section className="panel setting" aria-labelledby="sound-title">
+          <div>
+            <h2 id="sound-title" className="setting-title">
+              Sound effects
+            </h2>
+            <p className="muted t-body-sm">Short tones for new messages, calls, results and errors. {sound.enabled ? "On" : "Off"}, saved on this browser.</p>
+          </div>
+          <Button
+            onClick={sound.toggle}
+            icon={sound.enabled ? <VolumeX className="icon" aria-hidden="true" /> : <Volume2 className="icon" aria-hidden="true" />}
+          >
+            Turn {sound.enabled ? "off" : "on"}
           </Button>
         </section>
 

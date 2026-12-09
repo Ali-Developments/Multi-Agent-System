@@ -1,5 +1,4 @@
 import { ArrowRight, Check, CircleDot, GitMerge, GitPullRequest, Moon, Sun } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { SignInButton } from "../components/SignInButton";
 import { Wordmark } from "../components/shell/Wordmark";
@@ -262,54 +261,21 @@ function StepArtifact({ index }: { index: number }) {
   }
 }
 
-/** Four steps. The track follows the step in view. */
+/** Four steps, each with a small picture of what you get. */
 function Steps() {
-  const [active, setActive] = useState(0);
-  const refs = useRef<(HTMLElement | null)[]>([]);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.find((entry) => entry.isIntersecting);
-        if (visible) setActive(Number((visible.target as HTMLElement).dataset.index));
-      },
-      { rootMargin: "-45% 0px -45% 0px" },
-    );
-    refs.current.forEach((el) => el && observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
   return (
-    <div className="gates">
-      <ol className="track" aria-hidden="true">
-        {STEPS.map((step, index) => (
-          <li key={step.title} data-state={index < active ? "done" : index === active ? "current" : "pending"}>
-            <span className="track-mark mono">{index < active ? <Check className="icon" /> : index + 1}</span>
-            <span className="track-label">{step.title}</span>
-          </li>
-        ))}
-      </ol>
-      <ol className="gate-steps">
-        {STEPS.map((step, index) => (
-          <li
-            key={step.title}
-            ref={(el) => {
-              refs.current[index] = el;
-            }}
-            data-index={index}
-            data-active={index === active}
-            className="gate-step"
-          >
-            <span className="gate-num mono">Step {index + 1}</span>
-            <h3 className="gate-step-title">{step.title}</h3>
-            <p className="gate-step-body">{step.body}</p>
-            <div className="gate-artifact">
-              <StepArtifact index={index} />
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <ol className="gate-steps">
+      {STEPS.map((step, index) => (
+        <li key={step.title} className="gate-step">
+          <span className="gate-num mono">Step {index + 1}</span>
+          <h3 className="gate-step-title">{step.title}</h3>
+          <p className="gate-step-body">{step.body}</p>
+          <div className="gate-artifact">
+            <StepArtifact index={index} />
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 

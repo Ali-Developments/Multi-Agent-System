@@ -138,6 +138,8 @@ components:
     size: "40px"
 ---
 
+> **2026-12-09 update:** the frontend now follows a minimal, neutral direction (see `docs/CHANGELOG.md`, "Minimal UI redesign"). The authoritative tokens are the CSS variables at the top of `frontend/src/index.css`: `--bg`, `--text`, `--accent`, `--border`, role and verdict colours, Inter variable. The Blueprint values below (cobalt, hairline-drawn, IBM Plex Sans) are superseded and kept for history until this file is rewritten.
+
 # Design System: DevSim AI
 
 ## Overview

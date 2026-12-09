@@ -34,7 +34,7 @@ function CurrentWork({ ticket }: { ticket: Ticket }) {
       <div className="work-pipeline">
         <Pipeline current={ticket.status === "completed" ? 5 : null} />
         {ticket.status !== "completed" && (
-          <p className="muted t-body-sm">Review starts when you open a pull request and ask for review.</p>
+          <p className="muted t-body-sm">Review starts when you ask for it from your ticket.</p>
         )}
       </div>
       <div className="work-next">
@@ -64,7 +64,7 @@ function FirstTicket() {
       <ol className="first-steps">
         <li>Pick a ticket</li>
         <li>Get your repository</li>
-        <li>Fix, push, request review</li>
+        <li>Work on it, then ask for review</li>
       </ol>
       <ButtonLink variant="primary" to="/tickets">
         Browse tickets

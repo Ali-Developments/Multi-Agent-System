@@ -27,7 +27,7 @@ function apply(theme: Theme): void {
   document.documentElement.setAttribute("data-theme", theme);
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", theme === "dark" ? "#0b1220" : "#eef1f4");
+    ?.setAttribute("content", theme === "dark" ? "#1b1b1e" : "#ffffff");
   listeners.forEach((listener) => listener());
 }
 

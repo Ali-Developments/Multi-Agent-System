@@ -1,40 +1,71 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { SideNav } from "./SideNav";
 import { TopBar } from "./TopBar";
 
+const COLLAPSE_KEY = "devsim-sidebar-collapsed";
+
+function storedCollapsed() {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function AppShell() {
-  const [navOpen, setNavOpen] = useState(false);
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(storedCollapsed);
   const menuButton = useRef<HTMLButtonElement>(null);
   const location = useLocation();
 
-  const closeNav = useCallback(() => setNavOpen(false), []);
-
-  // Return focus to the menu button after the drawer closes.
-  const wasOpen = useRef(false);
+  useEffect(() => setDrawerOpen(false), [location.pathname]);
   useEffect(() => {
-    if (wasOpen.current && !navOpen) menuButton.current?.focus();
-    wasOpen.current = navOpen;
-  }, [navOpen]);
+    if (desktop) setDrawerOpen(false);
+  }, [desktop]);
 
-  useEffect(() => setNavOpen(false), [location.pathname]);
-  useEffect(() => {
-    const media = window.matchMedia("(min-width: 1024px)");
-    const onChange = () => media.matches && setNavOpen(false);
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
+  const toggleCollapsed = () =>
+    setCollapsed((value) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, value ? "0" : "1");
+      } catch {
+        /* the choice still applies for this visit */
+      }
+      return !value;
+    });
 
   return (
-    <div className="app">
+    <div className="app" data-collapsed={desktop && collapsed}>
       <a className="skip-link" href="#content">
         Skip to content
       </a>
-      <SideNav open={navOpen} onClose={closeNav} />
-      <div className="main" inert={navOpen}>
-        <TopBar navOpen={navOpen} onToggleNav={() => setNavOpen((value) => !value)} menuButtonRef={menuButton} />
+
+      {desktop ? (
+        <aside className="sidenav" aria-label="Workspace">
+          <SideNav collapsed={collapsed} onToggleCollapse={toggleCollapsed} onClose={() => undefined} />
+        </aside>
+      ) : (
+        // Radix Dialog gives the drawer its focus trap, Escape to close, scroll lock and focus return.
+        <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="scrim" />
+            <Dialog.Content className="sidenav" data-open="true" aria-describedby={undefined}>
+              <Dialog.Title className="sr-only">Navigation</Dialog.Title>
+              <SideNav drawer onClose={() => setDrawerOpen(false)} />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+
+      <div className="main">
+        <TopBar onOpenNav={() => setDrawerOpen(true)} menuButtonRef={menuButton} />
         <main id="content" className="page" tabIndex={-1}>
-          <Outlet />
+          <div className="page-inner">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
