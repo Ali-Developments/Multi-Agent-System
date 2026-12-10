@@ -102,12 +102,22 @@ function SetupSteps({ setup, ticketId }: { setup: TicketSetup; ticketId: string 
           creation === "no_template" ? (
             <>
               <p>
-                This ticket isn't ready to start yet. Pick another one or check back soon.
+                This ticket has no GitHub template configured yet. You can continue in the ticket workspace using direct text or PDF submissions.
               </p>
-              <ButtonLink to="/tickets">Back to tickets</ButtonLink>
+              <div className="action-row">
+                <ButtonLink variant="primary" to={`/tickets/${ticketId}`}>
+                  Open ticket workspace
+                </ButtonLink>
+                <ButtonLink to="/tickets">Back to tickets</ButtonLink>
+              </div>
             </>
           ) : creation === "not_configured" ? (
-            <p>Repository setup isn't switched on for this server yet. Ask the DevSim AI team to finish the GitHub setup.</p>
+            <>
+              <p>Repository setup isn't switched on for this server yet. You can still complete this ticket in the workspace via text or PDF.</p>
+              <ButtonLink variant="primary" to={`/tickets/${ticketId}`}>
+                Open ticket workspace
+              </ButtonLink>
+            </>
           ) : (
             <>
               <p>
@@ -166,8 +176,8 @@ function SetupSteps({ setup, ticketId }: { setup: TicketSetup; ticketId: string 
           <>
             <p>Clone it, make a branch and start working. Push when you're ready for review.</p>
             <CopyBlock label="Clone command" text={`git clone ${repository.clone_url}`} />
-            {repository.codespaces_url && (
-              <p className="action-row">
+            <div className="action-row">
+              {repository.codespaces_url && (
                 <ButtonLink
                   variant="primary"
                   href={repository.codespaces_url}
@@ -177,8 +187,9 @@ function SetupSteps({ setup, ticketId }: { setup: TicketSetup; ticketId: string 
                 >
                   Open in Codespaces
                 </ButtonLink>
-              </p>
-            )}
+              )}
+              <ButtonLink to={`/tickets/${ticketId}`}>Open ticket workspace</ButtonLink>
+            </div>
           </>
         )}
       </Step>

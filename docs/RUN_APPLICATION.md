@@ -109,3 +109,45 @@ cd frontend && npm run dev
 - **PostgreSQL Connection Refused (`55432`)**: Ensure Docker Desktop is running and `docker compose ps` shows `postgres` healthy.
 - **`503 Install the voice-api optional dependency` on `/voice/token`**: Install `livekit-api` (`pip install -e ".[test,voice-api]"`) or run the backend with the voice virtual environment on `PYTHONPATH`.
 - **Groq Zstd Decoding Error on Windows**: Already handled automatically in `services/llm_factory.py` (`Accept-Encoding: gzip, deflate`).
+
+---
+
+## 6. Production Deployment Guide (Vercel + Railway MVP — Direct Text & PDF)
+
+Phase 3.2 prepares code and configuration artifacts for cloud deployment **only**; cloud provisioning and secret configuration happen separately in Phase 3.3. No `.env` file is required in production (`core/config.py` and `main.py` read process environment variables directly).
+
+### 6.1 Vercel — Frontend Static SPA
+- **Framework Preset**: Vite
+- **Root Directory**: `frontend`
+- **Build Command**: `npm run build` (`tsc -b && vite build`)
+- **Output Directory**: `dist`
+- **SPA Routing (`frontend/vercel.json`)**: Rewrites non-asset application routes (`/sign-in`, `/auth/complete`, `/tickets/*`, `/sessions/*`, `/home`, `/performance`, `/profile`, and unknown routes) to `/index.html` while keeping `/assets/*` and `/favicon.ico` untouched.
+- **Required Env Variable**:
+  - `VITE_API_BASE_URL=https://<your-railway-backend-domain>` (point directly at Railway HTTPS rather than Vercel rewrites so SSE agent streams bypass proxy timeouts).
+
+### 6.2 Railway — Backend Image, Commands & Persistent PDF Volume
+Both the **FastAPI Web Service** and the **Background Workflow Worker** build from the root `Dockerfile` (`railway.toml` configures `DOCKERFILE` build, `/ready` healthcheck with `120s` timeout, and `ON_FAILURE` restart policy; migrations and seeding are kept out of Docker build steps).
+
+| Role | Exact Command | Notes |
+|---|---|---|
+| **Pre-Deploy Migration** | `python -m alembic upgrade head` | Run explicitly before starting new backend/worker revisions (`0001` → `0003 (head)`). Supports Railway `postgres://` and `postgresql://` `DATABASE_URL` values via automatic `postgresql+psycopg://` normalization. |
+| **Idempotent Catalog Seed** | `python -m scripts.seed_database` | Safe to re-run; seeds validated Git-tracked scenarios as `available` without requiring local `artifacts/scenario-*.json` and without overwriting customized DB rows (use `--overwrite` only when syncing canonical JSON). |
+| **FastAPI Web Service** | `uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}` | Default `Dockerfile` CMD. Health probes: `GET /health` and `GET /ready`. **Must run with 1 API replica** while using Railway Volume storage (volumes cannot attach across multiple replicas). |
+| **Background Workflow Worker** | `python -m scripts.worker` | Separate Railway service using the same Docker image with overridden Start Command (no HTTP port / no HTTP healthcheck). Polls `agent_events` via `FOR UPDATE SKIP LOCKED` + PostgreSQL advisory locks, with structured exception logging. |
+| **CPU LiveKit Voice Worker** *(deferred)* | `python -m voice.livekit_worker start` | **Deferred outside Direct Text/PDF MVP.** Requires `uv sync --extra voice-worker`, LiveKit Cloud, Groq STT, and Modal GPU TTS integration. |
+
+### 6.3 Required & Optional Production Environment Variables (Names Only)
+- **Database & Connection Pool** *(API + Worker)*:
+  - `DATABASE_URL`: Railway Managed PostgreSQL connection string (`postgres://...` or `postgresql://...`).
+  - `DB_POOL_SIZE` (default `5`), `DB_MAX_OVERFLOW` (default `10`), `DB_POOL_TIMEOUT` (default `30`): tune conservatively so `API + Worker` stay below Managed Postgres `max_connections`.
+- **PDF Persistent Storage & Single-Replica Rule** *(API Web Service)*:
+  - Attach one **Railway Volume** mounted at `/data/submissions`.
+  - Set `SUBMISSION_STORAGE_DIR=/data/submissions` (single-replica API only; Railway Volumes are single-service / single-replica).
+  - Set `RAILWAY_RUN_UID=0` (required by Railway when a non-root `Dockerfile` user writes to a root-mounted volume).
+- **LLM & GitHub API Access** *(API + Worker)*:
+  - `LLM_API_KEY` (or `GROQ_API_KEY`): required by `services/llm_factory.py` (Groq default: `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-20b`).
+  - `GITHUB_TOKEN`: classic read-only GitHub token to prevent shared cloud IP `60 req/hr` rate-limiting when agents read repository trees/files.
+- **Cross-Origin Frontend, OAuth & Optional GitHub App** *(API Web Service)*:
+  - `CORS_ORIGINS`: exact comma-separated HTTPS Vercel origin(s), e.g. `https://<your-vercel-domain>` (no wildcards `*`).
+  - `FRONTEND_URL`: `https://<your-vercel-domain>` (redirect target after GitHub OAuth).
+  - *Optional GitHub Sign-In / PR Setup (keep direct workspace registration enabled when unset)*: `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_OAUTH_REDIRECT_URI=https://<your-railway-backend-domain>/auth/github/callback`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_LEARNER_ORG`, `GITHUB_WEBHOOK_SECRET`.

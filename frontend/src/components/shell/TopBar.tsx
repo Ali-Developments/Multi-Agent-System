@@ -32,7 +32,7 @@ function CurrentTicket() {
   return (
     <p className="current-ticket">
       <span className="current-label">Current ticket</span>
-      <Link className="current-title" to={`/tickets/${ticket.id}/setup`}>
+      <Link className="current-title" to={`/tickets/${ticket.id}`}>
         {ticket.key && <span className="mono current-key">{ticket.key}</span>}
         {ticket.title}
       </Link>

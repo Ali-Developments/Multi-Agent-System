@@ -37,20 +37,21 @@ cd Multi-Agent-System
 .\scripts\setup.ps1
 ```
 
-If you also want the backend to mint LiveKit WebRTC room tokens (`POST /voice/token`), install the optional `voice-api` extra:
+If you are running only the FastAPI backend + workflow worker in production, install the default package dependencies (`defusedxml` and `livekit-api` are now included in primary runtime dependencies). To install the CPU LiveKit voice worker dependencies separately without GPU/PyTorch packages:
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -e ".[test,voice-api]"
+uv sync --extra voice-worker
 ```
 
-### Step 3.2 — Configure `.env`
+### Step 3.2 — Configure `.env` (Local Only; Production Uses Process Environment)
 Open `.env` at the repository root and set at minimum your `LLM_API_KEY` (or `GROQ_API_KEY`):
 ```ini
 DATABASE_URL=postgresql+psycopg://workplace:workplace@127.0.0.1:55432/workplace
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
 LLM_API_KEY=your_groq_or_openai_compatible_api_key
 LLM_BASE_URL=https://api.groq.com/openai/v1
 LLM_MODEL=openai/gpt-oss-20b
 ```
-*(See [Section 6: Environment Variables Reference](#6-environment-variables-reference) for all options.)*
+*(In production, `.env` is not required; standard `postgres://` and `postgresql://` `DATABASE_URL` strings are normalized automatically to `postgresql+psycopg://`, and `CORS_ORIGINS` must list explicit comma-separated `http(s)://` origins without wildcards.)*
 
 ### Step 3.3 — Start PostgreSQL 17, Run Migrations & Seed Catalog
 Ensure **Docker Desktop** is running, then run:
@@ -137,7 +138,8 @@ Never commit `.env` or expose server secrets in `frontend/` (`VITE_*` variables 
 
 | Variable | Owner | Required | Purpose | Safe Example | Where to Obtain |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `DATABASE_URL` | Database / Backend | **Yes** | PostgreSQL 17 SQLAlchemy connection string | `postgresql+psycopg://workplace:workplace@127.0.0.1:55432/workplace` | `docker-compose.yml` defaults |
+| `DATABASE_URL` | Database / Backend | **Yes** | PostgreSQL SQLAlchemy connection string (`postgres://` and `postgresql://` normalize to `postgresql+psycopg://`) | `postgresql+psycopg://workplace:workplace@127.0.0.1:55432/workplace` | `docker-compose.yml` / Railway PostgreSQL |
+| `CORS_ORIGINS` | Backend API | Optional (Prod: **Yes**) | Comma-separated allowed HTTP(S) CORS origins (no wildcards) | `http://localhost:5173,http://127.0.0.1:5173` | Frontend deployment URL |
 | `LLM_API_KEY` | Backend Agents | **Yes** | OpenAI-compatible API key (falls back to `GROQ_API_KEY`) | `gsk_...` | Groq Console / OpenAI |
 | `GROQ_API_KEY` | Backend & Voice STT | **Yes** (if using Groq) | Groq LLM fallback & Whisper Arabic STT key | `gsk_...` | [console.groq.com](https://console.groq.com) |
 | `LLM_BASE_URL` | Backend Agents | Optional | OpenAI-compatible base endpoint | `https://api.groq.com/openai/v1` | Provider docs |

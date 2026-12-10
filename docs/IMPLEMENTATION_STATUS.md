@@ -106,3 +106,29 @@
 | PostgreSQL integration suites (`RUN_DATABASE_TESTS=1`) & Alembic `0003 (head)` | **Verified against local PostgreSQL 19.0** | `alembic upgrade head` -> `0003 (head)` against `127.0.0.1:55432/workplace` (`PostgreSQL 19.0`); `scripts/seed_database.py` seeded scenarios activated in disposable test DB; all `20` DB tests passed (`test_database_integration.py` [6], `test_github_tickets.py` [13], `test_workflow_lock.py` [1]). |
 | Live LLM (`RUN_LLM_TESTS=1`) & Live VoiceTut playback | **Unverified locally** | `6` live LLM tests skipped (`test_pm_agent.py` [3], `test_client_agent.py` [3]; `RUN_LLM_TESTS` / API keys unset); Live VoiceTut playback unverified locally (LiveKit/STT/TTS packages, `.env`, and `models/voicetut_egyptian_tashkeel/` weights absent). |
 | Student submission transport, `VoiceRelayChatInput.task_id`, P3 (`0004`), P4, Client P2 kickoff, P7 `SHARED_POLICY` centralization | **Deferred / undecided** | Preserves existing `Submission` API/schema/service while product decision on submission transport is pending; tracked in [`docs/agents/PM_AGENT_SHARED_PROPOSALS.md`](agents/PM_AGENT_SHARED_PROPOSALS.md). |
+
+## Phase 1 — Branch & Backend Cloud Readiness Foundation (2026-12-10, `feature/pm-agent`)
+
+| Component | Status | Evidence |
+|---|---|---|
+| PostgreSQL `DATABASE_URL` normalization (`postgres://` / `postgresql://` → `postgresql+psycopg://`) & secret-safe `Settings` validation | **Implemented & verified** | `core/config.py`, `tests/test_cloud_readiness.py` (URLs, credentials, query strings, error non-leakage, offline `alembic upgrade head --sql`). |
+| Configurable `CORS_ORIGINS` (strict non-wildcard validation, localhost defaults) & `.env`-optional startup | **Implemented & verified** | `core/config.py`, `main.py`, `.env.example`, `tests/test_cloud_readiness.py`. |
+| Primary backend runtime dependencies (`defusedxml`, `livekit-api`) + isolated `voice-worker` extra & regenerated `uv.lock` | **Implemented & verified** | `pyproject.toml`, `requirements.txt`, `uv.lock`, `uv lock --check`, `uv pip check`, `/voice/token` JWT test. |
+| Artifact-free, non-destructive `seed_database.py` (clean DB seeds validated `msiemens/tinydb` scenarios as `available`; repeated runs preserve DB customizations) | **Implemented & verified** | `scripts/seed_database.py`, `scripts/import_github_projects.py`, `tests/test_cloud_readiness.py` (SQLite + PostgreSQL `RUN_DATABASE_TESTS=1`). |
+
+## Phase 2 — Frontend MVP Completion (2026-12-10, `feature/pm-agent`)
+
+| Component | Status | Evidence |
+|---|---|---|
+| Direct workspace auth (`POST /auth/register`, token login) + GitHub OAuth preservation + `401` session cleanup | **Implemented & verified** | `frontend/src/pages/SignInPage.tsx`, `frontend/src/lib/api.ts`, `frontend/src/components/shell/RequireAuth.tsx`, `frontend/src/test/mvp_workspace.test.tsx`. |
+| Ticket Workspace (`/tickets/:ticketId`) & duplicate-safe session creation + onboarding (`409` polling recovery) | **Implemented & verified** | `frontend/src/pages/TicketWorkspacePage.tsx`, `frontend/src/lib/tickets.ts`, live FastAPI + PostgreSQL check & Vitest (`mvp_workspace.test.tsx`). |
+| Session Workspace (`/sessions/:sessionId`) + 4-role AI SSE Chat (`Client`, `PM`, `Senior`, `QA`) with cancellation | **Implemented & verified** | `frontend/src/pages/SessionWorkspacePage.tsx`, `frontend/src/components/workspace/AgentChatPanel.tsx`, `frontend/src/test/mvp_workspace.test.tsx`. |
+| Direct Text & PDF Submission + QA/Senior/PM Review Feedback + Rubric Evaluation UI (LiveKit/VoiceTut deferred) | **Implemented & unit/mock verified** | `frontend/src/components/workspace/SubmissionPanel.tsx`, `frontend/src/lib/workplace.ts`, `frontend/src/test/mvp_workspace.test.tsx`; full live LLM onboarding/chat/submission unverified locally without `LLM_API_KEY`. |
+
+## Phase 3.2 — MVP Deployment Infrastructure Preparation (2026-12-10, `feature/pm-agent`)
+
+| Component | Status | Evidence |
+|---|---|---|
+| Backend `Dockerfile`, `.dockerignore`, `railway.toml`, & Vercel SPA `frontend/vercel.json` | **Prepared & config-verified** | `Dockerfile`, `.dockerignore`, `railway.toml`, `frontend/vercel.json`, `tests/test_cloud_readiness.py`; Docker CLI unavailable on local Windows host so container runtime build remains unverified locally. |
+| SSE headers (`X-Accel-Buffering: no`, `Cache-Control: no-cache, no-transform`) & `: keepalive` heartbeats | **Implemented & unit tested** | `main.py` (`sse_event_stream`, `_sse_response`, `SSE_HEADERS`), `tests/test_cloud_readiness.py`. |
+| Structured background worker logging & DB pool / PDF storage settings | **Implemented & unit tested** | `scripts/worker.py` (`process_once`), `core/config.py`, `database/connection.py`, `services/submission_service.py` (`ensure_submission_storage_dir`), `docs/RUN_APPLICATION.md`. |

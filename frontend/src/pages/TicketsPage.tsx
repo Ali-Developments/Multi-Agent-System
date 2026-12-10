@@ -66,7 +66,7 @@ function ListView({ tickets }: { tickets: Ticket[] }) {
                 <TicketKey ticket={ticket} />
               </td>
               <td className="col-summary">
-                <Link className="ticket-title" to={`/tickets/${ticket.id}/setup`}>
+                <Link className="ticket-title" to={`/tickets/${ticket.id}`}>
                   {ticket.title}
                 </Link>
                 <span className="issue-mobile-meta">
@@ -108,7 +108,7 @@ function BoardView({ tickets }: { tickets: Ticket[] }) {
               <ul className="board-list">
                 {items.map((ticket) => (
                   <li key={ticket.id} className="board-card">
-                    <Link className="board-card-title" to={`/tickets/${ticket.id}/setup`}>
+                    <Link className="board-card-title" to={`/tickets/${ticket.id}`}>
                       {ticket.title}
                     </Link>
                     <div className="board-card-meta">

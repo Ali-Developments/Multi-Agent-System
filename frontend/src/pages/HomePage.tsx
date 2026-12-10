@@ -1,15 +1,21 @@
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button, ButtonLink, ErrorPanel, Pipeline, TicketStatusText, TitleBlock } from "../components/ui";
+import { api } from "../lib/api";
 import { useMe } from "../lib/auth";
 import { COMPLETION_GATE } from "../lib/capabilities";
 import { currentTicket, difficultyLabel, estimateLabel, nextAction, useTickets } from "../lib/tickets";
+import { findSessionForTicket } from "../lib/workplace";
+import type { SessionSummary } from "../types/api";
 import type { Ticket } from "../types/tickets";
 import { PageHead } from "./PageHead";
 
 
-function CurrentWork({ ticket }: { ticket: Ticket }) {
+function CurrentWork({ ticket, session }: { ticket: Ticket; session: SessionSummary | null }) {
   const action = nextAction(ticket);
+  const target = session && session.task_count > 0 ? `/sessions/${session.id}` : action.to;
+  const label = session && session.task_count > 0 ? "Resume session" : action.label;
   return (
     <section className="panel work" aria-labelledby="work-title">
       <div className="work-head">
@@ -19,7 +25,7 @@ function CurrentWork({ ticket }: { ticket: Ticket }) {
             <TicketStatusText status={ticket.status} />
           </span>
           <h2 id="work-title" className="t-title">
-            <Link to={action.to}>{ticket.title}</Link>
+            <Link to={target}>{ticket.title}</Link>
           </h2>
         </div>
         <TitleBlock
@@ -34,7 +40,7 @@ function CurrentWork({ ticket }: { ticket: Ticket }) {
       <div className="work-pipeline">
         <Pipeline current={ticket.status === "completed" ? 5 : null} />
         {ticket.status !== "completed" && (
-          <p className="muted t-body-sm">Review starts when you open a pull request and ask for review.</p>
+          <p className="muted t-body-sm">Submit text or PDF in your session workspace to start the 5-stage review.</p>
         )}
       </div>
       <div className="work-next">
@@ -42,8 +48,8 @@ function CurrentWork({ ticket }: { ticket: Ticket }) {
           <h3 className="work-next-label">Next</h3>
           <p>{action.detail}</p>
         </div>
-        <ButtonLink variant="primary" to={action.to}>
-          {action.label}
+        <ButtonLink variant="primary" to={target}>
+          {label}
           <ArrowRight className="icon" aria-hidden="true" />
         </ButtonLink>
       </div>
@@ -58,13 +64,12 @@ function FirstTicket() {
         Start your first ticket
       </h2>
       <p className="measure">
-        Pick a ticket and we make you a private copy of the project to work in. Once you start, this page shows where
-        your ticket stands and what to do next.
+        Pick a ticket to view requirements, set up an optional repository, and start a workplace session with the AI team.
       </p>
       <ol className="first-steps">
         <li>Pick a ticket</li>
-        <li>Get your repository</li>
-        <li>Fix, push, request review</li>
+        <li>Start session & onboarding</li>
+        <li>Submit text or PDF for review</li>
       </ol>
       <ButtonLink variant="primary" to="/tickets">
         Browse tickets
@@ -77,7 +82,9 @@ function FirstTicket() {
 export function HomePage() {
   const me = useMe();
   const tickets = useTickets();
+  const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.listSessions });
   const ticket = currentTicket(tickets.data);
+  const activeSession = ticket ? findSessionForTicket(sessions.data, ticket.id) : null;
   const others = (tickets.data ?? []).filter((item) => item.id !== ticket?.id && item.status === "not_started").slice(0, 3);
   const firstName = (me.data?.name ?? "").split(" ")[0];
 
@@ -99,7 +106,7 @@ export function HomePage() {
               The server did not answer. Check your connection, then try again.
             </ErrorPanel>
           )}
-          {tickets.isSuccess && (ticket ? <CurrentWork ticket={ticket} /> : <FirstTicket />)}
+          {tickets.isSuccess && (ticket ? <CurrentWork ticket={ticket} session={activeSession} /> : <FirstTicket />)}
 
           {others.length > 0 && (
             <section aria-labelledby="more-title">
@@ -115,7 +122,7 @@ export function HomePage() {
                 {others.map((item) => (
                   <li key={item.id} className="ticket-row">
                     <div className="ticket-main">
-                      <Link className="ticket-title" to={`/tickets/${item.id}/setup`}>
+                      <Link className="ticket-title" to={`/tickets/${item.id}`}>
                         {item.title}
                       </Link>
                       <span className="ticket-sub mono">

@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
@@ -5,6 +7,7 @@ import os
 import secrets
 from datetime import timedelta
 from uuid import UUID, uuid4, uuid5
+from dotenv import load_dotenv
 from fastapi import FastAPI, Depends, HTTPException, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse
@@ -58,19 +61,23 @@ from services.submission_service import (
     submit,
 )
 
+load_dotenv()
+
+
+def apply_cors(target_app: FastAPI, allow_origins: list[str] | None = None) -> None:
+    """Attach credentialed CORS middleware using explicit non-wildcard origins."""
+    origins = settings().cors_origin_list if allow_origins is None else allow_origins
+    target_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
 app = FastAPI(title="Virtual Software Workplace", version="0.3.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+apply_cors(app)
 app.include_router(github_auth_router)
 app.include_router(tickets_router)
 registry = default_registry()
@@ -498,17 +505,62 @@ async def chat(role: Role, body: ChatInput, user=Depends(authenticated_user)):
     return await agent_service.run(agent_request(role, body, user))
 
 
-@app.post("/agents/{role}/stream")
-async def stream(role: Role, body: ChatInput, user=Depends(authenticated_user)):
-    req = agent_request(role, body, user)
+SSE_HEARTBEAT_SECONDS = 15.0
+SSE_HEADERS = {
+    "Cache-Control": "no-cache, no-transform",
+    "X-Accel-Buffering": "no",
+}
 
-    async def generate():
-        async for event in agent_service.stream(req):
+
+async def sse_event_stream(
+    stream_events,
+    *,
+    heartbeat_interval: float = SSE_HEARTBEAT_SECONDS,
+    is_disconnected=None,
+):
+    """Yield SSE data lines with lightweight comment heartbeats and safe disconnect cleanup."""
+    aiter = stream_events.__aiter__()
+    pending_task = None
+    try:
+        while True:
+            if pending_task is None:
+                pending_task = asyncio.create_task(aiter.__anext__())
+            done, _ = await asyncio.wait({pending_task}, timeout=heartbeat_interval)
+            if pending_task not in done:
+                if is_disconnected is not None and await is_disconnected():
+                    break
+                yield ": keepalive\n\n"
+                continue
+            try:
+                event = pending_task.result()
+            except StopAsyncIteration:
+                pending_task = None
+                break
+            pending_task = None
             yield "data: " + event.model_dump_json() + "\n\n"
+    finally:
+        if pending_task is not None and not pending_task.done():
+            pending_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, StopAsyncIteration):
+                await pending_task
+        aclose = getattr(aiter, "aclose", None)
+        if aclose is not None:
+            with contextlib.suppress(asyncio.CancelledError):
+                await aclose()
 
+
+def _sse_response(req: AgentRequest, request: Request) -> StreamingResponse:
     return StreamingResponse(
-        generate(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+        sse_event_stream(agent_service.stream(req), is_disconnected=request.is_disconnected),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
     )
+
+
+@app.post("/agents/{role}/stream")
+async def stream(role: Role, body: ChatInput, request: Request, user=Depends(authenticated_user)):
+    req = agent_request(role, body, user)
+    return _sse_response(req, request)
 
 
 @app.post("/messages/{request_id}/delivery")
@@ -843,14 +895,7 @@ async def voice_internal_stream(body: VoiceRelayChatInput, request: Request):
             message=body.message,
             correlation_id=body.request_id,
         )
-
-    async def generate():
-        async for event in agent_service.stream(req):
-            yield "data: " + event.model_dump_json() + "\n\n"
-
-    return StreamingResponse(
-        generate(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
-    )
+    return _sse_response(req, request)
 
 
 @app.post("/voice/internal/delivery/{request_id}")

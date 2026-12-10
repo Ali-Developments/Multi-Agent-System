@@ -1,9 +1,12 @@
-import { Github } from "lucide-react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Github } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useSignInStatus } from "../components/SignInButton";
 import { Wordmark } from "../components/shell/Wordmark";
-import { ButtonLink, ErrorPanel } from "../components/ui";
-import { getStoredToken, GITHUB_SIGN_IN_URL } from "../lib/api";
+import { Button, ButtonLink, ErrorPanel, InputField } from "../components/ui";
+import { api, getStoredToken, GITHUB_SIGN_IN_URL, setStoredToken } from "../lib/api";
+import { hasOnboarded } from "../lib/onboarding";
 
 const SIGN_IN_ERRORS: Record<string, { title: string; body: string }> = {
   denied: {
@@ -25,19 +28,75 @@ const SIGN_IN_ERRORS: Record<string, { title: string; body: string }> = {
 };
 
 const WHAT_HAPPENS = [
-  "GitHub tells us who you are. We do not read or change your own repositories.",
-  "For each ticket you start, we create a private repository and invite you to it.",
-  "Your work stays in that repository. It never reaches the original project.",
+  "Work real engineering tickets and submit solutions directly in text or PDF.",
+  "Ask the AI team for requirements clarifications, progressive hints, and evidence-backed reviews.",
+  "When GitHub App sign-in is enabled, you can also link a private copy of the repository.",
 ];
 
 export function SignInPage() {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const status = useSignInStatus();
+  const [name, setName] = useState("");
+  const [githubLogin, setGithubLogin] = useState("");
+  const [tokenInput, setTokenInput] = useState("");
+  const [mode, setMode] = useState<"register" | "token">("register");
+  const [nameError, setNameError] = useState("");
+  const [tokenError, setTokenError] = useState("");
 
-  if (getStoredToken()) return <Navigate to="/home" replace />;
+  const register = useMutation({
+    mutationFn: () =>
+      api.registerUser({
+        name: name.trim(),
+        github_login: githubLogin.trim() || null,
+      }),
+    onSuccess: (user) => {
+      setStoredToken(user.token);
+      queryClient.clear();
+      navigate(hasOnboarded(user.id) ? "/home" : "/welcome", { replace: true });
+    },
+  });
+
+  const signInWithToken = useMutation({
+    mutationFn: async () => {
+      const cleaned = tokenInput.trim();
+      const user = await api.getMe(cleaned);
+      return { user, token: cleaned };
+    },
+    onSuccess: ({ user, token }) => {
+      setStoredToken(token);
+      queryClient.clear();
+      navigate(hasOnboarded(user.id) ? "/home" : "/welcome", { replace: true });
+    },
+  });
+
+  if (getStoredToken() && !register.isSuccess && !signInWithToken.isSuccess) {
+    return <Navigate to="/home" replace />;
+  }
 
   const failure = SIGN_IN_ERRORS[params.get("error") ?? ""];
   const unavailable = status.data && !status.data.sign_in_available;
+
+  function onRegisterSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) {
+      setNameError("Enter your name to create a workspace account.");
+      return;
+    }
+    setNameError("");
+    register.mutate();
+  }
+
+  function onTokenSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (!tokenInput.trim()) {
+      setTokenError("Paste a valid bearer token.");
+      return;
+    }
+    setTokenError("");
+    signInWithToken.mutate();
+  }
 
   return (
     <div className="signin">
@@ -49,7 +108,7 @@ export function SignInPage() {
           <h1 id="signin-title" className="t-headline">
             Sign in to DevSim AI
           </h1>
-          <p>Use your GitHub account. Your tickets, repositories and reviews are tied to it.</p>
+          <p>Sign in with GitHub when configured, or create a direct workspace account to start right away.</p>
 
           {failure && <ErrorPanel title={failure.title}>{failure.body}</ErrorPanel>}
           {status.isError && (
@@ -58,8 +117,8 @@ export function SignInPage() {
             </ErrorPanel>
           )}
           {unavailable && (
-            <ErrorPanel title="GitHub sign-in is not set up">
-              This server has no GitHub App settings yet. Ask the team to add them, then reload this page.
+            <ErrorPanel title="GitHub sign-in is not configured">
+              Use workspace registration or an existing token below to enter the simulator.
             </ErrorPanel>
           )}
 
@@ -77,6 +136,78 @@ export function SignInPage() {
             >
               Continue with GitHub
             </ButtonLink>
+          )}
+
+          <div className="signin-divider">
+            <span className="t-label muted">Workspace account</span>
+            <div className="segmented" role="group" aria-label="Workspace sign-in method">
+              <button type="button" aria-pressed={mode === "register"} onClick={() => setMode("register")}>
+                New account
+              </button>
+              <button type="button" aria-pressed={mode === "token"} onClick={() => setMode("token")}>
+                Bearer token
+              </button>
+            </div>
+          </div>
+
+          {mode === "register" ? (
+            <form className="stack-sm" onSubmit={onRegisterSubmit} noValidate>
+              <InputField
+                label="Full name"
+                placeholder="e.g. Omar Hassan"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                error={nameError}
+                required
+              />
+              <InputField
+                label="GitHub username (optional)"
+                placeholder="octocat"
+                value={githubLogin}
+                onChange={(e) => setGithubLogin(e.target.value)}
+              />
+              {register.isError && (
+                <ErrorPanel title="Could not create account">
+                  {register.error instanceof Error ? register.error.message : "Try again in a moment."}
+                </ErrorPanel>
+              )}
+              <Button
+                type="submit"
+                variant={status.data?.sign_in_available ? "secondary" : "primary"}
+                className="btn-block"
+                disabled={register.isPending}
+              >
+                {register.isPending ? "Creating account…" : "Create workspace account"}
+                <ArrowRight className="icon" aria-hidden="true" />
+              </Button>
+            </form>
+          ) : (
+            <form className="stack-sm" onSubmit={onTokenSubmit} noValidate>
+              <InputField
+                label="Bearer token"
+                type="password"
+                placeholder="Paste your application token"
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                error={tokenError}
+                required
+              />
+              {signInWithToken.isError && (
+                <ErrorPanel title="Token rejected">
+                  {signInWithToken.error instanceof Error
+                    ? signInWithToken.error.message
+                    : "Check your bearer token and try again."}
+                </ErrorPanel>
+              )}
+              <Button
+                type="submit"
+                variant={status.data?.sign_in_available ? "secondary" : "primary"}
+                className="btn-block"
+                disabled={signInWithToken.isPending}
+              >
+                {signInWithToken.isPending ? "Verifying token…" : "Sign in with token"}
+              </Button>
+            </form>
           )}
         </section>
 

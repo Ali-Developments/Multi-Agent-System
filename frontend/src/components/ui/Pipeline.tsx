@@ -9,10 +9,16 @@ export type StageIndex = 0 | 1 | 2 | 3 | 4;
  * later ones pending. Pass `null` before the ticket has started (all pending), or
  * 5 once everything is finished (all done).
  */
-export function Pipeline({ current }: { current: StageIndex | 5 | null }) {
+export function Pipeline({
+  current,
+  stages = PIPELINE_STAGES,
+}: {
+  current: StageIndex | 5 | null;
+  stages?: readonly string[];
+}) {
   return (
     <ol className="pipeline" aria-label="Review pipeline">
-      {PIPELINE_STAGES.map((name, index) => {
+      {stages.map((name, index) => {
         const state =
           current === null || index > current ? "pending" : current === index ? "current" : "done";
         const Icon = state === "done" ? Check : state === "current" ? ArrowRight : Circle;

@@ -2,11 +2,12 @@
 import argparse
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid5, NAMESPACE_URL
-from services.github_service import GitHub
+from uuid import NAMESPACE_URL, uuid5
+
 from core.config import settings
+from services.github_service import GitHub
 
 
 async def import_project(repository, persist=False):
@@ -31,7 +32,7 @@ async def import_project(repository, persist=False):
                 "languages": list(languages), "frameworks": [], "difficulty": "requires_review",
                 "setup_commands": [], "test_commands": [], "documentation_paths": docs,
                 "source_issue_urls": [], "test_paths": [p for p in paths if "test" in p.lower()][:100],
-                "baseline_validation_status": "pending", "imported_at": datetime.now(timezone.utc).isoformat(),
+                "baseline_validation_status": "pending", "imported_at": datetime.now(UTC).isoformat(),
                 "provenance": "GitHub REST API; pinned README, license and configuration inspected; no code executed"}
     directory = Path("data/manifests")
     directory.mkdir(parents=True, exist_ok=True)
@@ -42,7 +43,7 @@ async def import_project(repository, persist=False):
     (snapshot_dir / "documents.json").write_text(json.dumps(snapshots, indent=2), encoding="utf-8")
     if persist:
         from scripts.seed_database import seed_projects
-        seed_projects()
+        seed_projects(overwrite=True)
     print(json.dumps({k: manifest[k] for k in ("repository", "base_commit_sha", "license", "baseline_validation_status")}))
     return manifest
 

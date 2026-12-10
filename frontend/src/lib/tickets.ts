@@ -29,20 +29,21 @@ export function currentTicket(tickets: Ticket[] | undefined): Ticket | null {
 
 /** The one thing to do next on a ticket, and where it happens. */
 export function nextAction(ticket: Ticket): { label: string; detail: string; to: string } {
+  const workspace = `/tickets/${ticket.id}`;
   const setup = `/tickets/${ticket.id}/setup`;
   switch (ticket.status) {
     case "setup_failed":
-      return { label: "Retry setup", detail: "Your repository could not be created.", to: setup };
+      return { label: "Retry setup or open workspace", detail: "Repository setup failed, or start a session directly.", to: setup };
     case "setting_up":
       return { label: "Finish setup", detail: "Your repository is being prepared.", to: setup };
     case "ready":
-      return { label: "Open your workspace", detail: "Clone your repository and start working.", to: setup };
+      return { label: "Open ticket workspace", detail: "Start your workplace session and onboarding.", to: workspace };
     case "in_progress":
-      return { label: "Open your workspace", detail: "Keep going, then open a pull request.", to: setup };
+      return { label: "Continue ticket", detail: "Chat with the AI team and submit your text or PDF solution.", to: workspace };
     case "completed":
-      return { label: "View ticket", detail: "Merged and done.", to: setup };
+      return { label: "View ticket", detail: "Completed and evaluated.", to: workspace };
     default:
-      return { label: "Set up this ticket", detail: "Get your own copy of the project.", to: setup };
+      return { label: "Open ticket", detail: "Inspect requirements, setup, and start a workplace session.", to: workspace };
   }
 }
 

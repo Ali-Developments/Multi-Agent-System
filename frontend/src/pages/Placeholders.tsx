@@ -81,7 +81,9 @@ export function PerformancePage() {
             <ol className="history">
               {history.data.map((item) => (
                 <li key={item.id} className="history-row">
-                  <span className="history-title">{item.task_title}</span>
+                  <span className="history-title">
+                    {item.session_id ? <Link to={`/sessions/${item.session_id}`}>{item.task_title}</Link> : item.task_title}
+                  </span>
                   <span className="muted t-body-sm mono">
                     Attempt {item.attempt_number} · {new Date(item.created_at).toLocaleDateString()}
                   </span>

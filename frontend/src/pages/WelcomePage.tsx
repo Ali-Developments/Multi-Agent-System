@@ -22,7 +22,7 @@ function FirstTickets({ onPick }: { onPick: () => void }) {
     <ul className="choice-list">
       {items.map((ticket) => (
         <li key={ticket.id}>
-          <Link className="choice" to={`/tickets/${ticket.id}/setup`} onClick={onPick}>
+          <Link className="choice" to={`/tickets/${ticket.id}`} onClick={onPick}>
             <span className="choice-title">{ticket.title}</span>
             <span className="choice-meta">
               <span className="mono">{ticket.project.name}</span>

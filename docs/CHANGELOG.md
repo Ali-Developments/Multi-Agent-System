@@ -4,6 +4,49 @@ All notable implementation milestones across OpenAI Codex and Google Antigravity
 
 ---
 
+## [2026-12-10] — Phase 3.2: MVP Deployment Infrastructure Preparation (branch `feature/pm-agent`)
+- **Production Container & Hosting Configs (`Dockerfile`, `.dockerignore`, `railway.toml`, `frontend/vercel.json`)**:
+  - Added reproducible Python 3.11 production `Dockerfile` using `uv sync --locked --no-dev --no-editable` (excluding dev `[test]`, `[voice-worker]`, GPU packages, `.env`, and tests), non-root `appuser`, and `exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}` compatible with both API web and `python -m scripts.worker` services.
+  - Added `.dockerignore`, `railway.toml` (`DOCKERFILE` builder, `/ready` healthcheck with 120s timeout, `ON_FAILURE` restart policy), and `frontend/vercel.json` SPA rewrites preserving `/assets/*` and `/favicon.ico`.
+- **SSE Proxy Hardening (`main.py`)**:
+  - Extracted shared `sse_event_stream()` and `_sse_response()` helpers for `/agents/{role}/stream` and `/voice/internal/stream` with `Cache-Control: no-cache, no-transform`, `X-Accel-Buffering: no`, safe non-cancelling 15s `: keepalive\n\n` heartbeats, client-disconnect termination, and preserved `CancelledError` cleanup.
+- **Worker Logging, Pool Tuning & PDF Storage (`scripts/worker.py`, `core/config.py`, `database/connection.py`, `services/submission_service.py`)**:
+  - Replaced bare `except Exception: continue` in `scripts/worker.py` with structured `workplace.worker` logging (`logger.exception`, `WorkflowBusy` deferral info, `CancelledError` propagation) and testable `process_once()`.
+  - Added validated `DB_POOL_SIZE` (`5`), `DB_MAX_OVERFLOW` (`10`), and `DB_POOL_TIMEOUT` (`30`) settings wired into cached `database.connection.engine()`, plus non-empty `SUBMISSION_STORAGE_DIR` validation and safe directory creation (`ensure_submission_storage_dir()`).
+- **Deployment Documentation & Tests (`.env.example`, `docs/RUN_APPLICATION.md`, `tests/test_cloud_readiness.py`)**:
+  - Documented complete Vercel + Railway deployment commands, `RAILWAY_RUN_UID=0` + `/data/submissions` volume setup, single-replica API constraint, and Phase 3.2 unit tests.
+
+---
+
+## [2026-12-10] — Phase 2: Frontend MVP Completion (Direct Text/PDF Workplace, branch `feature/pm-agent`)
+- **Ticket & Session Workspaces (`frontend/src/pages/TicketWorkspacePage.tsx`, `frontend/src/pages/SessionWorkspacePage.tsx`, `frontend/src/main.tsx`)**:
+  - Completed `/tickets/:ticketId` (`TicketWorkspacePage`) and `/sessions/:sessionId` (`SessionWorkspacePage`) routes behind `RequireAuth`, merging `GET /tickets/{id}`, `GET /tickets/{id}/setup`, `GET /scenarios`, and `GET /sessions` / `GET /sessions/{id}` to display full ticket requirements, acceptance criteria, repository setup status, duplicate-guarded session creation (`working_repository: null` supported without GitHub fork), explicit onboarding trigger (`POST /sessions/{id}/onboard`) with `409` worker-lock polling recovery via `GET /sessions/{id}/events`, and direct URL refresh recovery.
+- **Direct Sign-In & Auth Expiry Handling (`frontend/src/pages/SignInPage.tsx`, `frontend/src/lib/api.ts`, `frontend/src/components/shell/RequireAuth.tsx`)**:
+  - Preserved GitHub App OAuth flow and added workspace account registration (`POST /auth/register`) and bearer token sign-in (`GET /users/me`), plus `subscribeUnauthorized()` listener clearing stale tokens and redirecting on mid-session `401` responses.
+- **AI Workplace Chat & Direct Text/PDF Submission (`frontend/src/components/workspace/AgentChatPanel.tsx`, `frontend/src/components/workspace/SubmissionPanel.tsx`, `frontend/src/lib/workplace.ts`)**:
+  - Implemented 4-role (`client`, `pm`, `senior`, `qa`) Markdown + syntax-highlighted chat backed by `GET /sessions/{id}/messages` and `POST /agents/{role}/stream` SSE with `AbortController` cancellation, retryable failure reporting, and assistant-only evidence citations.
+  - Implemented Direct Text (`<= 200,000` chars) and PDF (`<= 10 MB`, `application/pdf` / `.pdf`) submission (`POST /tasks/{id}/submissions/text` and `/pdf` with XHR upload progress), automatic `POST /submissions/{id}/process` execution + `409` polling recovery, multi-attempt history, QA criterion report (`CheckList` + `Verdict`), Senior code review, PM debrief, and rubric evaluation rendering.
+- **Frontend Test Suite & Design Tokens (`frontend/package.json`, `frontend/vitest.config.ts`, `frontend/src/test/`, `frontend/src/index.css`)**:
+  - Added Vitest + React Testing Library (`mvp_workspace.test.tsx`, 10 tests covering Ticket workspace, duplicate-click guard, onboarding states, SSE chat streaming/cancel/error, Text & PDF validation + feedback, session refresh recovery, `RequireAuth` 401 redirect, and `SignInPage` registration).
+
+---
+
+## [2026-12-10] — Phase 1: Branch & Backend Cloud Readiness Foundation (branch `feature/pm-agent`)
+- **PostgreSQL `DATABASE_URL` Normalization (`core/config.py`)**:
+  - Added `normalize_database_url()` in `Settings.postgres_only` to convert standard `postgres://` and `postgresql://` scheme prefixes to `postgresql+psycopg://` (case-insensitive scheme only) without altering credentials or query parameters, set `hide_input_in_errors=True` on `SettingsConfigDict` so validation failures never expose credentials, and preserved strict rejection of non-PostgreSQL URLs.
+- **Configurable CORS & Production Environment Loading (`core/config.py`, `main.py`, `.env.example`)**:
+  - Added `CORS_ORIGINS` (`parse_cors_origins()`, `Settings.cors_origin_list`, `main.apply_cors`) with localhost defaults preserved (`http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`), strict validation rejecting empty/malformed/wildcard origins for credentialed CORS, and `load_dotenv()` in `main.py` (`override=False`, no `.env` required in production).
+- **Runtime Dependency Alignment (`pyproject.toml`, `requirements.txt`, `uv.lock`)**:
+  - Added `defusedxml>=0.7,<1` and `livekit-api>=1,<2` to primary `dependencies`, kept `voice-worker` (`livekit-agents`, `livekit-plugins-silero`, `groq`, `numpy`, `soundfile`, `psutil`) as an optional extra without GPU/Torch packages in `.venv`, aligned `requirements.txt` (`-e .[test]`), and regenerated `uv.lock`.
+- **Artifact-Free, Non-Destructive Scenario Seeding (`scripts/seed_database.py`, `scripts/import_github_projects.py`)**:
+  - Updated `seed_scenarios()` to resolve initial status from tracked manifests (`baseline_validation_status == "passed"` -> `"available"`) or explicit scenario metadata when gitignored `artifacts/scenario-*.json` is absent, while preserving customized database `Company`, `Project`, and `Scenario` rows on repeated runs unless `--overwrite` / `overwrite=True` is explicitly passed.
+- **Railway Command & Env Documentation (`docs/RUN_APPLICATION.md`, `docs/SETUP.md`)**:
+  - Documented explicit pre-deploy `alembic upgrade head`, idempotent `scripts.seed_database`, FastAPI `uvicorn`, `scripts.worker`, and optional `voice.livekit_worker` startup commands.
+- **Tests (`tests/test_cloud_readiness.py`)**:
+  - Added 34 focused unit and PostgreSQL integration tests covering URL normalization, credential non-leakage, CORS parsing/headers, missing `.env` startup, dependency separation, `/voice/token` JWT minting, clean-DB seeding without artifacts, and custom-DB row preservation.
+
+---
+
 ## [2026-12-06] — Project Manager Agent Helper Deduplication & PostgreSQL Integration Verification (branch `feature/pm-agent`)
 - **Behavior-Preserving Clean-Code Refactor (`d0b2f81` in `agents/pm/planning.py`, `agents/pm/validation.py`)**:
   - Removed dead unused `NEGATION_RE`, consolidated review-claim eligibility and evidence extraction helpers (`_review_claims_eligible`, `_completed_chat_without_report`, `_senior_review_approved`, `_evidence_from_frame`), and decomposed `finalize()` and `build_pm_frame()` into focused helpers (`_finalize_reply_fallbacks`, `_finalize_task_title`, `_build_proposed_events`, `_indexed_requirement_items`, `_task_requirement_context`, `_merge_submission_snapshot`, `_trim_submission_for_prompt`) without changing any runtime behavior, invariants, or public/test APIs.

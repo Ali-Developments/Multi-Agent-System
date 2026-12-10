@@ -56,6 +56,7 @@ export interface ScenarioContext {
   project_id: string;
   base_commit_sha: string;
   scenario_version: number;
+  ticket_key?: string;
   source_provenance?: {
     kind: string;
     source_url: string;
