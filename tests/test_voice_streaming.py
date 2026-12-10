@@ -118,3 +118,55 @@ async def test_voice_engine_streaming_completion_and_truncation_detection(monkey
         async for _ in engine.respond("اشرحلي الكود"):
             pass
 
+
+def test_voicetut_worker_client_remote_modal_synthesis(monkeypatch, tmp_path):
+    from voice_agent.tts_worker import VoiceTutWorkerClient
+
+    calls = []
+    fake_wav = b"RIFF\x24\x00\x00\x00WAVEfmt "
+
+    class FakeResponse:
+        status_code = 200
+        content = fake_wav
+        headers = {"x-sample-rate": "24000", "x-inference-time-s": "0.85", "x-audio-duration-s": "2.1"}
+        text = ""
+
+    class FakeHttpClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def post(self, url, json=None, headers=None):
+            calls.append((url, json, headers))
+            if json["text"] == "fail":
+                resp = FakeResponse()
+                resp.status_code = 401
+                resp.text = "Invalid token"
+                return resp
+            return FakeResponse()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(httpx, "Client", FakeHttpClient)
+
+    client = VoiceTutWorkerClient(
+        speaker="Yasmin",
+        num_step=32,
+        guidance_scale=2.0,
+        remote_url="https://example--devsim-voicetut-tts-synthesize.modal.run",
+        remote_api_key="modal-secret-token",
+    )
+    assert client.start_and_load() == 0.0
+
+    out_wav = tmp_path / "qa_reply.wav"
+    res = client.synthesize_to_wav("أهلاً بيك", out_wav)
+    assert out_wav.read_bytes() == fake_wav
+    assert res["ok"] is True
+    assert res["inference_time_s"] == 0.85
+    assert calls[0][1]["voice"] == "Yasmin"
+    assert calls[0][2]["Authorization"] == "Bearer modal-secret-token"
+
+    with pytest.raises(RuntimeError, match="Remote VoiceTut TTS failed \\(401\\)"):
+        client.synthesize_to_wav("fail", tmp_path / "fail.wav")
+    client.close()
+

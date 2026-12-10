@@ -109,3 +109,50 @@ cd frontend && npm run dev
 - **PostgreSQL Connection Refused (`55432`)**: Ensure Docker Desktop is running and `docker compose ps` shows `postgres` healthy.
 - **`503 Install the voice-api optional dependency` on `/voice/token`**: Install `livekit-api` (`pip install -e ".[test,voice-api]"`) or run the backend with the voice virtual environment on `PYTHONPATH`.
 - **Groq Zstd Decoding Error on Windows**: Already handled automatically in `services/llm_factory.py` (`Accept-Encoding: gzip, deflate`).
+
+---
+
+## 6. Multi-Cloud Production Deployment Guide (Cloudflare Pages + Railway + Hugging Face + Modal)
+
+Configure the settings below directly in each cloud dashboard (note: Railway legacy Config-as-Code `railway.toml` is deprecated, so enter build/start/health settings in the Railway UI alongside `Dockerfile`).
+
+### 6.1 Cloudflare Pages — Frontend SPA (`frontend/`)
+- **Root Directory**: `frontend`
+- **Build Command**: `npm run build`
+- **Output Directory**: `dist`
+- **SPA Routing & Headers**: [frontend/public/_redirects](file:///frontend/public/_redirects) (`/* /index.html 200`) and `_headers` copy cleanly into `dist/`. Zero Vercel dependencies.
+- **Required Env Variable**: `VITE_API_BASE_URL=https://<your-railway-backend-domain>`
+*(Platform-independent container option: `frontend/Dockerfile` + `frontend/nginx.conf.template` also run standalone on Railway if preferred.)*
+
+### 6.2 Railway — Backend API, Background Worker & Managed PostgreSQL (`main` branch)
+
+| Service | Root Directory | Builder | Start Command | Notes |
+|---|---|---|---|---|
+| **PostgreSQL** | *(Managed DB)* | Railway Postgres 17 | Managed | Link `DATABASE_URL` into Backend API & Worker (`postgres://` / `postgresql://` auto-normalized to `postgresql+psycopg://`). |
+| **Backend API** | `/` | `Dockerfile` (`python:3.12`) | `sh -c "exec uvicorn main:app --host 0.0.0.0 --port ${PORT:-8000}"` | **Replicas: 1**, Memory: 1 GB, Healthcheck `/ready` (`120s` timeout), Public Domain enabled. |
+| **Workflow Worker** | `/` | `Dockerfile` (`python:3.12`) | `python -m scripts.worker` | Same repo/branch, no public domain, HTTP healthcheck disabled. |
+| **LiveKit CPU Voice Worker** *(optional)* | `/` | CPU Python (`requirements-voice.txt`) | `python -m voice.livekit_worker start` | Optional separate worker calling Modal GPU TTS (`TTS_REMOTE_URL`); never required for Text/PDF MVP startup. |
+
+Run migrations and idempotent seeding explicitly before serving traffic (never in Docker image build):
+```bash
+python -m alembic upgrade head
+python -m scripts.seed_database
+```
+For durable PDF binary archival on **Backend API**: keep **Replicas = 1**, attach one **Railway Volume** at `/data/submissions`, and set `SUBMISSION_STORAGE_DIR=/data/submissions` plus `RAILWAY_RUN_UID=0`.
+
+### 6.3 Hugging Face Hub & Modal GPU — Egyptian Arabic TTS (Optional Voice Phase)
+- **Weights & Upstream Licenses (`scripts/download_model.py`, `TTS_MODEL_PATH`)**:
+  - `masterofaudio2077/voicetut-egyptian-tashkeel` (Apache-2.0) — checkpoint & config.
+  - `niobures/VoiceTut-TTS` (Apache-2.0) — 4 reference speakers (`Omar`, `Asmaa`, `Abdelrahman`, `Yasmin`).
+  - `k2-fsa/OmniVoice` (code Apache-2.0; **pre-trained `audio_tokenizer` weights `CC-BY-NC` non-commercial**).
+- **Modal GPU Service (`voice_agent/modal_tts.py`)**:
+  - Persistent `modal.Volume` (`voicetut-egyptian-weights`) at `/weights` (`TTS_MODEL_PATH=/weights`) + L4 GPU (`min_containers=0`, `scaledown_window=120`).
+  - Deploy separately from Railway (`modal deploy voice_agent/modal_tts.py`) with Modal secret `voicetut-tts-secrets` (`TTS_REMOTE_API_KEY`).
+  - Point the LiveKit worker's `TTS_REMOTE_URL` + `TTS_REMOTE_API_KEY` at the Modal HTTPS endpoint; Railway API & workflow worker remain GPU-free.
+
+### 6.4 Required & Optional Environment Variables (Names Only)
+- **Cloudflare Pages (`frontend`)**: `VITE_API_BASE_URL`
+- **Railway Backend API & Worker**: `DATABASE_URL`, `DB_POOL_SIZE` (`5`), `DB_MAX_OVERFLOW` (`10`), `DB_POOL_TIMEOUT` (`30`), `LLM_API_KEY` (or `GROQ_API_KEY`), `GITHUB_TOKEN`, `INTERACTIVE_REVIEW` (`true`)
+- **Railway Backend API Only**: `CORS_ORIGINS=https://<your-pages-domain>`, `FRONTEND_URL=https://<your-pages-domain>`, `SUBMISSION_STORAGE_DIR=/data/submissions`, `RAILWAY_RUN_UID=0`
+- **Optional GitHub OAuth / Voice**: `GITHUB_APP_*`, `GITHUB_OAUTH_REDIRECT_URI=https://<your-backend-domain>/auth/github/callback`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `TTS_REMOTE_URL`, `TTS_REMOTE_API_KEY`
+- **Modal (`voicetut-tts-secrets`)**: `TTS_REMOTE_API_KEY`, optional `HF_TOKEN`

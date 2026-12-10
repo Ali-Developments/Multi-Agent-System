@@ -8,9 +8,14 @@ import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+import httpx
+
 from voice_agent.config import (
     TTS_GUIDANCE_SCALE,
     TTS_NUM_STEPS,
+    TTS_REMOTE_API_KEY,
+    TTS_REMOTE_TIMEOUT,
+    TTS_REMOTE_URL,
     TTS_SPEAKER,
     VOICETUT_DIR,
     VOICETUT_PYTHON,
@@ -22,10 +27,9 @@ logger = logging.getLogger("egyptian-voice-agent.tts-worker")
 
 class VoiceTutWorkerClient:
     """
-    Persistent IPC client to models/02_voicetut_tashkeel/inference.py --worker.
-    - Loads checkpoint once per worker lifecycle (no reload per sentence or turn).
-    - Uses unique req_id correlation and automatic crash recovery.
-    - Drains stderr asynchronously to prevent pipe deadlocks.
+    VoiceTut TTS client supporting either:
+    1. Persistent local IPC to models/voicetut_egyptian_tashkeel/inference.py --worker.
+    2. Remote GPU HTTPS endpoint (e.g. Modal VoiceTut service) when TTS_REMOTE_URL is set.
     """
 
     def __init__(
@@ -33,11 +37,18 @@ class VoiceTutWorkerClient:
         speaker: str = TTS_SPEAKER,
         num_step: int = TTS_NUM_STEPS,
         guidance_scale: float = TTS_GUIDANCE_SCALE,
+        remote_url: Optional[str] = None,
+        remote_api_key: Optional[str] = None,
+        remote_timeout: Optional[float] = None,
     ) -> None:
         self.speaker = speaker
         self.num_step = num_step
         self.guidance_scale = guidance_scale
+        self.remote_url = (TTS_REMOTE_URL if remote_url is None else remote_url).strip()
+        self.remote_api_key = (TTS_REMOTE_API_KEY if remote_api_key is None else remote_api_key).strip()
+        self.remote_timeout = TTS_REMOTE_TIMEOUT if remote_timeout is None else remote_timeout
         self._proc: Optional[subprocess.Popen] = None
+        self._http_client: Optional[httpx.Client] = None
         self._thread_lock = threading.Lock()
         self._loaded = False
         self.cold_load_time_s: Optional[float] = None
@@ -53,8 +64,23 @@ class VoiceTutWorkerClient:
                 if len(self._stderr_tail) > 30:
                     self._stderr_tail.pop(0)
 
+    def _ensure_remote_client(self) -> httpx.Client:
+        if self._http_client is None:
+            self._http_client = httpx.Client(timeout=self.remote_timeout)
+        return self._http_client
+
     def start_and_load(self) -> float:
         with self._thread_lock:
+            if self.remote_url:
+                self._ensure_remote_client()
+                self._loaded = True
+                logger.info(
+                    "VoiceTut remote TTS configured (url=%s, speaker=%s, num_step=%d)",
+                    self.remote_url,
+                    self.speaker,
+                    self.num_step,
+                )
+                return 0.0
             if self._proc is not None and self._proc.poll() is None and self._loaded:
                 return 0.0
             if not VOICETUT_PYTHON.exists():
@@ -121,7 +147,50 @@ class VoiceTutWorkerClient:
                     continue
                 return data
 
+    def _synthesize_remote(self, text: str, output_path: Path) -> Dict[str, Any]:
+        with self._thread_lock:
+            is_cold = not self._loaded
+            cold_s = self.start_and_load() if is_cold else 0.0
+            client = self._ensure_remote_client()
+            t0 = time.perf_counter()
+            headers = {"Content-Type": "application/json"}
+            if self.remote_api_key:
+                headers["Authorization"] = f"Bearer {self.remote_api_key}"
+            resp = client.post(
+                self.remote_url,
+                json={
+                    "text": text,
+                    "voice": self.speaker,
+                    "language": "arz",
+                    "num_step": self.num_step,
+                    "guidance_scale": self.guidance_scale,
+                },
+                headers=headers,
+            )
+            if resp.status_code != 200:
+                detail = resp.text[:300]
+                raise RuntimeError(f"Remote VoiceTut TTS failed ({resp.status_code}): {detail}")
+            audio_bytes = resp.content
+            if len(audio_bytes) < 12 or audio_bytes[:4] != b"RIFF":
+                raise RuntimeError("Remote VoiceTut TTS did not return valid WAV audio")
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_bytes(audio_bytes)
+            infer_hdr = resp.headers.get("x-inference-time-s", "").strip()
+            dur_hdr = resp.headers.get("x-audio-duration-s", "").strip()
+            return {
+                "ok": True,
+                "audio_path": str(output_path),
+                "sample_rate": int(resp.headers.get("x-sample-rate") or 24000),
+                "inference_time_s": float(infer_hdr) if infer_hdr else None,
+                "audio_duration_s": float(dur_hdr) if dur_hdr else None,
+                "is_cold_start": is_cold,
+                "cold_load_time_s": cold_s,
+                "wall_time_s": round(time.perf_counter() - t0, 3),
+            }
+
     def synthesize_to_wav(self, text: str, output_path: Path) -> Dict[str, Any]:
+        if self.remote_url:
+            return self._synthesize_remote(text, output_path)
         is_cold = not (self._proc is not None and self._proc.poll() is None and self._loaded)
         cold_s = self.start_and_load() if is_cold else 0.0
         with self._thread_lock:
@@ -164,6 +233,12 @@ class VoiceTutWorkerClient:
 
     def close(self) -> None:
         with self._thread_lock:
+            if self._http_client is not None:
+                try:
+                    self._http_client.close()
+                except Exception:
+                    pass
+                self._http_client = None
             if self._proc is not None:
                 try:
                     if self._proc.poll() is None and self._proc.stdin:

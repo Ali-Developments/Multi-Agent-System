@@ -40,10 +40,13 @@ LLM_MAX_COMPLETION_TOKENS = int(os.getenv("LLM_MAX_COMPLETION_TOKENS", "512"))
 STT_PROVIDER = os.getenv("STT_PROVIDER", "groq").strip().lower()
 GROQ_STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo").strip()
 
-# Local VoiceTut Egyptian Tashkeel TTS
+# VoiceTut Egyptian Tashkeel TTS (local subprocess or remote Modal GPU endpoint)
 TTS_SPEAKER = os.getenv("TTS_SPEAKER", "Abdelrahman").strip()
 TTS_NUM_STEPS = int(os.getenv("TTS_NUM_STEPS", "32"))
 TTS_GUIDANCE_SCALE = float(os.getenv("TTS_GUIDANCE_SCALE", "2.0"))
+TTS_REMOTE_URL = os.getenv("TTS_REMOTE_URL", "").strip()
+TTS_REMOTE_API_KEY = os.getenv("TTS_REMOTE_API_KEY", "").strip()
+TTS_REMOTE_TIMEOUT = float(os.getenv("TTS_REMOTE_TIMEOUT", "120"))
 
 # Turn Detection & Behavior
 AGENT_GREETING = os.getenv("AGENT_GREETING", "false").strip().lower() == "true"

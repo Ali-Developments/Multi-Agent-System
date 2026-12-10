@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { getStoredToken, setStoredToken } from "../../lib/api";
+import { getStoredToken, setStoredToken, subscribeUnauthorized } from "../../lib/api";
 import { isUnauthorized, useMe } from "../../lib/auth";
 import { Button, ErrorPanel } from "../ui";
 import { Splash } from "../ui/Splash";
@@ -8,8 +9,17 @@ import { Splash } from "../ui/Splash";
 /** Everything inside needs a signed-in learner. No token, or a rejected one, goes to /sign-in. */
 export function RequireAuth() {
   const location = useLocation();
+  const queryClient = useQueryClient();
   const me = useMe();
-  const rejected = me.isError && isUnauthorized(me.error);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const rejected = sessionExpired || (me.isError && isUnauthorized(me.error));
+
+  useEffect(() => {
+    return subscribeUnauthorized(() => {
+      queryClient.clear();
+      setSessionExpired(true);
+    });
+  }, [queryClient]);
 
   useEffect(() => {
     if (rejected) setStoredToken("");

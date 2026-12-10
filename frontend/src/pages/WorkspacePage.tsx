@@ -10,7 +10,7 @@ import { Button, CheckList, CheckRow, ErrorPanel, TicketStatusText, Verdict, typ
 import { Splash } from "../components/ui/Splash";
 import { Tooltip } from "../components/ui/Tooltip";
 import { VoiceCall } from "../components/VoiceCall";
-import { api } from "../lib/api";
+import { api, MAX_PDF_SIZE_BYTES, MAX_TEXT_SUBMISSION_LENGTH } from "../lib/api";
 import { notify } from "../lib/notify";
 import { playSound } from "../lib/sound";
 import { useTickets } from "../lib/tickets";
@@ -57,12 +57,22 @@ export function WorkspacePage() {
   const ticket = useTickets().data?.find((item) => item.id === ticketId);
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: api.listSessions });
   const sessionId = sessions.data?.find((item) => item.scenario_id === ticketId)?.id;
+  const startingRef = useRef(false);
 
   const start = useMutation({
     mutationFn: () => api.createSession(ticketId),
     onSuccess: () => client.invalidateQueries({ queryKey: ["sessions"] }),
     onError: (error) => notify.error(errorText(error)),
+    onSettled: () => {
+      startingRef.current = false;
+    },
   });
+
+  function onStartClick() {
+    if (startingRef.current || start.isPending) return;
+    startingRef.current = true;
+    start.mutate();
+  }
 
   if (sessionId) return <Workspace sessionId={sessionId} ticket={ticket} />;
 
@@ -80,7 +90,7 @@ export function WorkspacePage() {
             <h1>{ticket?.title ?? "Start this ticket"}</h1>
             {ticket?.business_context && <p className="muted">{ticket.business_context}</p>}
             <p>The client explains what they need, then your project manager assigns you the task.</p>
-            <Button variant="primary" onClick={() => start.mutate()} disabled={start.isPending}>
+            <Button variant="primary" onClick={onStartClick} disabled={start.isPending}>
               {start.isPending ? "Starting…" : "Start ticket"}
             </Button>
           </div>
@@ -726,7 +736,30 @@ function Submit({ sessionId, taskId, status }: { sessionId: string; taskId: stri
   const [code, setCode] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const submit = useMutation({
-    mutationFn: () => (file ? api.submitPdfSolution(taskId, file) : api.submitTextSolution(taskId, code)),
+    mutationFn: async () => {
+      if (file) {
+        const isPdfName = file.name.toLowerCase().endsWith(".pdf");
+        const allowedMime = !file.type || ["application/pdf", "application/x-pdf", "application/octet-stream"].includes(file.type.toLowerCase());
+        if (!isPdfName || !allowedMime) {
+          throw new Error("Uploaded file must be a valid .pdf document.");
+        }
+        if (file.size <= 0) {
+          throw new Error("Uploaded PDF file is empty.");
+        }
+        if (file.size > MAX_PDF_SIZE_BYTES) {
+          throw new Error(`Uploaded PDF exceeds maximum size limit of ${Math.round(MAX_PDF_SIZE_BYTES / (1024 * 1024))} MB.`);
+        }
+        return api.submitPdfSolution(taskId, file);
+      }
+      const trimmed = code.trim();
+      if (!trimmed) {
+        throw new Error("Text submission cannot be empty.");
+      }
+      if (trimmed.length > MAX_TEXT_SUBMISSION_LENGTH) {
+        throw new Error(`Text submission exceeds maximum length of ${MAX_TEXT_SUBMISSION_LENGTH.toLocaleString()} characters.`);
+      }
+      return api.submitTextSolution(taskId, trimmed);
+    },
     onSuccess: () => {
       playSound("send");
       notify.success("Submitted. QA is on it.");

@@ -23,10 +23,27 @@ import type { Ticket, TicketSetup } from "../types/tickets";
 const STORAGE_TOKEN_KEY = "nile_workplace_bearer_token_v1";
 const STORAGE_SESSION_KEY = "nile_workplace_active_session_v1";
 
+export const MAX_TEXT_SUBMISSION_LENGTH = 200_000;
+export const MAX_PDF_SIZE_BYTES = 10_485_760;
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
 /** A full-page navigation, not a fetch: the browser leaves for GitHub and comes back signed in. */
 export const GITHUB_SIGN_IN_URL = `${API_BASE}/auth/github/login`;
+
+const unauthorizedListeners = new Set<() => void>();
+
+export function subscribeUnauthorized(listener: () => void): () => void {
+  unauthorizedListeners.add(listener);
+  return () => unauthorizedListeners.delete(listener);
+}
+
+function notifyUnauthorized(): void {
+  setStoredToken("");
+  for (const listener of unauthorizedListeners) {
+    listener();
+  }
+}
 
 export function getStoredToken(): string {
   try {
@@ -102,6 +119,9 @@ async function requestJson<T>(
       }
     } catch {
       // ignore
+    }
+    if (response.status === 401 && token) {
+      notifyUnauthorized();
     }
     throw new ApiError(response.status, detail);
   }
@@ -243,6 +263,9 @@ export const api = {
       } catch {
         // ignore
       }
+      if (response.status === 401 && token) {
+        notifyUnauthorized();
+      }
       throw new ApiError(response.status, detail);
     }
 
@@ -250,38 +273,52 @@ export const api = {
     const decoder = new TextDecoder();
     let buffer = "";
     let terminal = false;
+
+    const processLine = (rawLine: string) => {
+      const line = rawLine.trim();
+      if (!line.startsWith("data: ")) return;
+      const jsonStr = line.slice(6);
+      const event = JSON.parse(jsonStr) as {
+        type: "text_delta" | "final" | "error" | "status";
+        text?: string;
+        result?: AgentResult;
+        error?: string;
+      };
+      if (event.type === "text_delta" && event.text) {
+        callbacks.onDelta(event.text);
+      } else if (event.type === "final" && event.result) {
+        terminal = true;
+        callbacks.onFinal(event.result);
+      } else if (event.type === "error") {
+        terminal = true;
+        callbacks.onError(event.error || "agent_execution_failed");
+      }
+    };
+
     try {
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || "";
-
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line.startsWith("data: ")) continue;
-        const jsonStr = line.slice(6);
-        const event = JSON.parse(jsonStr) as {
-          type: "text_delta" | "final" | "error" | "status";
-          text?: string;
-          result?: AgentResult;
-          error?: string;
-        };
-        if (event.type === "text_delta" && event.text) {
-          callbacks.onDelta(event.text);
-        } else if (event.type === "final" && event.result) {
-          terminal = true;
-          callbacks.onFinal(event.result);
-        } else if (event.type === "error") {
-          terminal = true;
-          callbacks.onError(event.error || "agent_execution_failed");
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const rawLine of lines) {
+          processLine(rawLine);
         }
       }
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        for (const rawLine of buffer.split("\n")) {
+          processLine(rawLine);
+        }
+      }
+      if (!terminal) {
+        throw new Error("Connection ended before the response was complete. Please check history before retrying.");
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+      reader.releaseLock();
     }
-    if (!terminal) throw new Error("Connection ended before the response was complete. Please check history before retrying.");
-    } finally { await reader.cancel(); reader.releaseLock(); }
   },
 
   submitTextSolution: (taskId: string, textContent: string) =>
@@ -321,6 +358,9 @@ export const api = {
             if (parsed?.detail) detail = parsed.detail;
           } catch {
             // ignore
+          }
+          if (xhr.status === 401 && token) {
+            notifyUnauthorized();
           }
           reject(new ApiError(xhr.status, detail));
         }

@@ -14,6 +14,17 @@ from core.config import settings
 SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
+def ensure_submission_storage_dir(storage_dir: str | Path | None = None) -> Path:
+    """Resolve and create the configured submission storage root safely."""
+    raw = settings().submission_storage_dir if storage_dir is None else str(storage_dir)
+    cleaned = raw.strip()
+    if not cleaned:
+        raise ValueError("SUBMISSION_STORAGE_DIR must not be empty")
+    root = Path(cleaned).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
 def _sanitize_filename(filename: str | None) -> str:
     if not filename:
         return "submission.pdf"
@@ -216,7 +227,7 @@ def create_pdf_submission(
     metadata["sha256"] = sha256_hex
 
     submission_id = uuid4()
-    storage_root = Path(cfg.submission_storage_dir).resolve()
+    storage_root = ensure_submission_storage_dir(cfg.submission_storage_dir)
     with transaction() as db:
         task, session, req, project, attempt_number = _resolve_owned_task_context(db, user, task_id)
         target_dir = storage_root / str(session.id) / str(task.id)

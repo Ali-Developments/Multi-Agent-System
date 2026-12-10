@@ -6,7 +6,15 @@ from core.config import settings
 
 @lru_cache
 def engine():
-    return create_engine(settings().database_url, pool_pre_ping=True, connect_args={"connect_timeout": 5})
+    cfg = settings()
+    return create_engine(
+        cfg.database_url,
+        pool_pre_ping=True,
+        pool_size=cfg.db_pool_size,
+        max_overflow=cfg.db_max_overflow,
+        pool_timeout=cfg.db_pool_timeout,
+        connect_args={"connect_timeout": 5},
+    )
 
 
 def transaction():
